@@ -41,9 +41,9 @@ impl Store {
     /// Returns [`StoreError::Sqlite`] if the file cannot be opened,
     /// [`StoreError::MissingMetadata`] if a required metadata fact is absent,
     /// [`StoreError::SchemaMismatch`] if the stored schema version is not the
-    /// one this build understands, or [`StoreError::Corrupt`] if the document
-    /// total is unparseable.
-    pub(crate) fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
+    /// one this build understands, [`StoreError::TokenMismatch`] for an unrelated
+    /// index, or [`StoreError::Corrupt`] if the document total is unparseable.
+    pub(crate) fn open(path: impl AsRef<Path>, expected_token: &str) -> Result<Self, StoreError> {
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let connection = Connection::open_with_flags(path, flags)?;
         connection.execute_batch("PRAGMA query_only = true;")?;
@@ -55,10 +55,13 @@ impl Store {
                 expected: STORE_SCHEMA_VERSION,
             });
         }
-        // Publish always records these two facts. Nothing reads them back, but a
-        // file without them is not a corpus this module published.
         read_metadata(&connection, META_POLICY_VERSION)?;
-        read_metadata(&connection, META_CORPUS_TOKEN)?;
+        if read_metadata(&connection, META_CORPUS_TOKEN)? != expected_token {
+            return Err(StoreError::TokenMismatch);
+        }
+        // Check the required tables without scanning or hydrating a large corpus.
+        connection.prepare("SELECT key, declaration_id FROM postings LIMIT 0")?;
+        connection.prepare("SELECT declaration_id, row_json FROM feature_rows LIMIT 0")?;
         let total_documents = read_metadata(&connection, META_TOTAL_DOCUMENTS)?
             .parse::<usize>()
             .map_err(|_| StoreError::Corrupt(META_TOTAL_DOCUMENTS))?;
@@ -68,66 +71,75 @@ impl Store {
             total_documents,
         })
     }
+
+    /// Audit hydration distinguishes a missing id from an incompatible row.
+    pub(crate) fn read_feature(&self, declaration_id: &str) -> Result<Option<DeclarationFeatureRow>, StoreError> {
+        let row_json: Option<String> = self
+            .connection
+            .prepare_cached("SELECT row_json FROM feature_rows WHERE declaration_id = ?1")?
+            .query_row(params![declaration_id], |row| row.get(0))
+            .optional()?;
+        row_json
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(StoreError::from)
+    }
+
+    pub(crate) fn read_fanout(&self, keys: &[OpaqueFeatureKey]) -> Result<Vec<usize>, StoreError> {
+        let mut distinct: Vec<&str> = keys.iter().map(OpaqueFeatureKey::as_str).collect();
+        distinct.sort_unstable();
+        distinct.dedup();
+
+        let mut counts = std::collections::HashMap::new();
+        for chunk in distinct.chunks(FANOUT_CHUNK) {
+            let placeholders = vec!["?"; chunk.len()].join(",");
+            let sql = format!("SELECT key, COUNT(*) FROM postings WHERE key IN ({placeholders}) GROUP BY key");
+            let mut statement = self.connection.prepare_cached(&sql)?;
+            let rows = statement.query_map(params_from_iter(chunk.iter().copied()), |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })?;
+            for row in rows {
+                let (key, count) = row?;
+                counts.insert(
+                    key,
+                    usize::try_from(count).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(1, count))?,
+                );
+            }
+        }
+        Ok(keys
+            .iter()
+            .map(|key| counts.get(key.as_str()).copied().unwrap_or(0))
+            .collect())
+    }
+
+    pub(crate) fn read_postings(&self, key: &OpaqueFeatureKey, limit: usize) -> Result<Vec<String>, StoreError> {
+        let bound = i64::try_from(limit).unwrap_or(i64::MAX);
+        let mut statement = self
+            .connection
+            .prepare_cached("SELECT declaration_id FROM postings WHERE key = ?1 ORDER BY declaration_id LIMIT ?2")?;
+        let rows = statement.query_map(params![key.as_str(), bound], |row| row.get::<_, String>(0))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(StoreError::from)
+    }
 }
 
+// The shared ranking interface cannot express database errors. Audits use the
+// fallible methods above so an unreadable corpus never looks like a clean audit.
 impl Corpus for Store {
     fn document_total(&self) -> usize {
         self.total_documents
     }
 
     fn fanout(&self, keys: &[OpaqueFeatureKey]) -> Vec<usize> {
-        if keys.is_empty() {
-            return Vec::new();
-        }
-        let mut distinct: Vec<&str> = keys.iter().map(OpaqueFeatureKey::as_str).collect();
-        distinct.sort_unstable();
-        distinct.dedup();
-
-        let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-        for chunk in distinct.chunks(FANOUT_CHUNK) {
-            let placeholders = vec!["?"; chunk.len()].join(",");
-            let sql = format!("SELECT key, COUNT(*) FROM postings WHERE key IN ({placeholders}) GROUP BY key");
-            let Ok(mut statement) = self.connection.prepare_cached(&sql) else {
-                continue;
-            };
-            let Ok(rows) = statement.query_map(params_from_iter(chunk.iter().copied()), |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-            }) else {
-                continue;
-            };
-            for (key, count) in rows.flatten() {
-                counts.insert(key, usize::try_from(count).unwrap_or(0));
-            }
-        }
-        keys.iter()
-            .map(|key| counts.get(key.as_str()).copied().unwrap_or(0))
-            .collect()
+        self.read_fanout(keys).unwrap_or_default()
     }
 
     fn postings(&self, key: &OpaqueFeatureKey, limit: usize) -> Vec<String> {
-        // `usize::MAX` (used for never-pruned fingerprints) cannot exceed the
-        // SQL limit; clamp to i64 so the bind is valid. Safe because the caller
-        // only reaches here when fanout already fits the limit.
-        let bound = i64::try_from(limit).unwrap_or(i64::MAX);
-        let Ok(mut statement) = self
-            .connection
-            .prepare_cached("SELECT declaration_id FROM postings WHERE key = ?1 ORDER BY declaration_id LIMIT ?2")
-        else {
-            return Vec::new();
-        };
-        let Ok(rows) = statement.query_map(params![key.as_str(), bound], |row| row.get::<_, String>(0)) else {
-            return Vec::new();
-        };
-        rows.flatten().collect()
+        self.read_postings(key, limit).unwrap_or_default()
     }
 
     fn declaration_row(&self, declaration_id: &str) -> Option<DeclarationFeatureRow> {
-        let mut statement = self
-            .connection
-            .prepare_cached("SELECT row_json FROM feature_rows WHERE declaration_id = ?1")
-            .ok()?;
-        let row_json: String = statement.query_row(params![declaration_id], |row| row.get(0)).ok()?;
-        serde_json::from_str(&row_json).ok()
+        self.read_feature(declaration_id).ok().flatten()
     }
 }
 
@@ -177,6 +189,24 @@ mod tests {
 
         // The caller's limit bounds the scan.
         assert_eq!(store.postings(&key("shared-role"), 1).len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn read_errors_are_distinct_from_no_matches() -> Result<(), String> {
+        let path = temp_path("broken")?;
+        let store = build_store(&path, "tok", &sample())?;
+        let writer = rusqlite::Connection::open(&path).map_err(|e| e.to_string())?;
+        writer
+            .execute_batch(
+                "DROP TABLE postings;
+            UPDATE feature_rows SET row_json = json_remove(row_json, '$.kind');",
+            )
+            .map_err(|e| e.to_string())?;
+        assert!(store.read_fanout(&[key("shared-role")]).is_err());
+        assert!(store.read_postings(&key("shared-role"), 100).is_err());
+        assert!(matches!(store.read_feature("d1"), Err(super::StoreError::Json(_))));
+        assert!(super::Store::open(&path, "tok").is_err());
         Ok(())
     }
 

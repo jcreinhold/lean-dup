@@ -57,7 +57,7 @@ mod tests {
     #[test]
     fn diagnostic_index_schema_labels_do_not_expose_storage_backend() {
         assert_eq!(
-            diagnostic_index_schema_version("lean-dup.index.sqlite.v3"),
+            diagnostic_index_schema_version("lean-dup.index.sqlite.v4"),
             INDEX_DIAGNOSTIC_SCHEMA_VERSION
         );
         assert_eq!(

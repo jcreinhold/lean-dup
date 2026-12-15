@@ -337,7 +337,7 @@ fn diagnose_entry(
         if store.cache_entry_is_current(expected)? {
             CacheEntryStatus::Current
         } else {
-            reasons.push("cache key differs from current workspace inputs".to_owned());
+            reasons.push("cache key differs or semantic corpus is missing or incompatible".to_owned());
             CacheEntryStatus::Stale
         }
     } else {
@@ -630,6 +630,10 @@ mod tests {
     ) {
         fs::create_dir_all(index_dir).unwrap();
         let index_path = index_dir.join("index.sqlite");
+        crate::store::StoreBuilder::create(index_dir.join("corpus.sqlite"), crate::index::corpus_token(cache_key))
+            .unwrap()
+            .publish()
+            .unwrap();
         let connection = rusqlite::Connection::open(index_path).unwrap();
         connection
             .execute_batch(

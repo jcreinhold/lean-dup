@@ -16,7 +16,7 @@ use embeddings.
 
 | Component | Required |
 | --- | --- |
-| Lean toolchain | `leanprover/lean4:v4.36.0` (development pin, worker and Rust runtime qualification pending) |
+| Lean toolchain | `leanprover/lean4:v4.37.0` (only supported version) |
 | Rust toolchain | 1.94+ (the workspace uses `edition = "2024"`) |
 | Target project | a Lake workspace whose `lake build` succeeds |
 | `.olean` files | the modules you want audited must be compiled |
@@ -33,16 +33,18 @@ cargo install lean-dup
 
 `cargo install lean-dup` builds the auditor as pure Rust — no Lean toolchain is needed on the build path, because the
 parent binary does not link `libleanshared`. The Lean worker that reads your project's `.olean` files is built on your
-machine, once per toolchain you audit:
+machine with Lean 4.37.0.
 
 ```sh
 # Run inside your Lake project (uses its lean-toolchain), or pass --toolchain <id>.
 lean-dup install-worker
 ```
 
-`install-worker` needs the matching elan toolchain (`elan toolchain install <id>`) and a Rust toolchain; it builds the
-worker into `<data_local>/lean-dup/workers/<toolchain-id>/` and runs a smoke test. Audits resolve the worker from the
-audited project's `lean-toolchain` pin, so a project on a different toolchain just needs its own `install-worker` run.
+`install-worker` uses the installed Lean toolchain (`elan toolchain install leanprover/lean4:v4.37.0`). It builds
+the native worker under `<data_local>/lean-dup/workers/v4.37.0/` and runs a smoke test. If the project has no pin, the
+worker defaults to Lean 4.37.0. Unreadable, malformed and unsupported pins produce errors. After upgrading, run
+`lean-dup install-worker --force` to replace any v1 worker. The first audit builds an index for worker protocol v2.
+Rebuild older external indexes with `lean-dup index` before using them for comparison.
 
 Set `ELAN_HOME` to use an elan installation outside `~/.elan`. Toolchains are resolved under
 `$ELAN_HOME/toolchains`; an explicitly configured missing toolchain fails instead of falling back to the default root.

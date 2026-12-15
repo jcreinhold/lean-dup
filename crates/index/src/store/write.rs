@@ -42,11 +42,11 @@ use super::schema::{
 /// arrived. The store keeps only the feature row; the announcement carries no
 /// data of its own — it records that the extractor accepted the declaration,
 /// so a feature row for a later-filtered declaration is never indexed alone.
-pub(crate) enum Ingest {
+pub(crate) enum Ingest<'a> {
     /// A declaration the extractor accepted, identified by its opaque id.
     Declaration(String),
     /// A declaration's feature row.
-    Feature(DeclarationFeatureRow),
+    Feature(&'a DeclarationFeatureRow),
 }
 
 /// Builds a persisted corpus, then publishes it atomically.
@@ -107,7 +107,7 @@ impl StoreBuilder {
     /// Returns [`StoreError::Json`] if a feature row cannot be serialized, or
     /// [`StoreError::Sqlite`] if an insert fails. [`StoreError::Closed`] if the
     /// builder has already been published.
-    pub(crate) fn accept(&mut self, item: Ingest) -> Result<(), StoreError> {
+    pub(crate) fn accept(&mut self, item: Ingest<'_>) -> Result<(), StoreError> {
         match item {
             Ingest::Declaration(declaration_id) => {
                 if let Some(row) = self.awaiting.remove(&declaration_id) {
@@ -118,9 +118,9 @@ impl StoreBuilder {
             }
             Ingest::Feature(row) => {
                 if self.announced.remove(&row.declaration_id) {
-                    self.write_row(&row)?;
+                    self.write_row(row)?;
                 } else {
-                    self.awaiting.insert(row.declaration_id.clone(), row);
+                    self.awaiting.insert(row.declaration_id.clone(), row.clone());
                 }
             }
         }
@@ -244,7 +244,7 @@ mod tests {
             builder.accept(item).map_err(|e| e.to_string())?;
         }
         let published = builder.publish().map_err(|e| e.to_string())?;
-        Store::open(published).map_err(|e| e.to_string())
+        Store::open(published, "tok").map_err(|e| e.to_string())
     }
 
     #[test]
@@ -254,16 +254,11 @@ mod tests {
         // Interleaved: declaration then feature, per row.
         let interleaved: Vec<Ingest> = rows
             .iter()
-            .flat_map(|row| {
-                [
-                    Ingest::Declaration(row.declaration_id.clone()),
-                    Ingest::Feature(row.clone()),
-                ]
-            })
+            .flat_map(|row| [Ingest::Declaration(row.declaration_id.clone()), Ingest::Feature(row)])
             .collect();
 
         // Reversed halves: every feature first, then every announcement.
-        let mut reversed: Vec<Ingest> = rows.iter().map(|row| Ingest::Feature(row.clone())).collect();
+        let mut reversed: Vec<Ingest> = rows.iter().map(Ingest::Feature).collect();
         reversed.extend(rows.iter().map(|row| Ingest::Declaration(row.declaration_id.clone())));
 
         let path_a = temp_path("order-a")?;
@@ -293,7 +288,7 @@ mod tests {
         let store = build_in_order(
             &path,
             vec![
-                Ingest::Feature(declaration("featured-only", fingerprints("x"), Vec::new())),
+                Ingest::Feature(&declaration("featured-only", fingerprints("x"), Vec::new())),
                 Ingest::Declaration("announced-only".to_owned()),
             ],
         )?;
@@ -311,7 +306,7 @@ mod tests {
                 .accept(Ingest::Declaration("d1".to_owned()))
                 .map_err(|e| e.to_string())?;
             builder
-                .accept(Ingest::Feature(declaration("d1", fingerprints("a"), Vec::new())))
+                .accept(Ingest::Feature(&declaration("d1", fingerprints("a"), Vec::new())))
                 .map_err(|e| e.to_string())?;
             // Drop without publishing.
         }
@@ -341,7 +336,7 @@ mod tests {
                 .accept(Ingest::Declaration("new".to_owned()))
                 .map_err(|e| e.to_string())?;
             builder
-                .accept(Ingest::Feature(declaration("new", fingerprints("b"), Vec::new())))
+                .accept(Ingest::Feature(&declaration("new", fingerprints("b"), Vec::new())))
                 .map_err(|e| e.to_string())?;
         }
 
@@ -355,7 +350,7 @@ mod tests {
             "v1",
             "prior corpus must survive an interrupted rebuild"
         );
-        let reopened = Store::open(&path).map_err(|e| e.to_string())?;
+        let reopened = Store::open(&path, "v1").map_err(|e| e.to_string())?;
         assert_eq!(
             reopened.declaration_row("orig").map(|r| r.declaration_id),
             Some("orig".to_owned())
@@ -398,8 +393,9 @@ mod tests {
         );
 
         // The last rename wins, and what it leaves is one whole corpus, not a mix.
-        let store = Store::open(&path).map_err(|e| e.to_string())?;
-        let (expected, absent) = match stored_metadata(&path, "corpus_token")?.as_str() {
+        let token = stored_metadata(&path, "corpus_token")?;
+        let store = Store::open(&path, &token).map_err(|e| e.to_string())?;
+        let (expected, absent) = match token.as_str() {
             "left" => (&left, &right),
             "right" => (&right, &left),
             other => return Err(format!("unexpected corpus token {other}")),

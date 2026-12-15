@@ -52,7 +52,7 @@ pub(super) fn version_request(workspace_root: &str) -> Value {
 
 /// Attach the optional per-declaration heartbeat budget when the caller set one.
 /// Omitted entirely when `None`, so the worker keeps its default; an additive
-/// `lean-dup.worker.v1` payload field.
+/// `lean-dup.worker.v2` payload field.
 fn set_max_heartbeats(payload: &mut Value, max_heartbeats: Option<u64>) {
     if let Some(budget) = max_heartbeats {
         payload["max_heartbeats"] = json!(budget);

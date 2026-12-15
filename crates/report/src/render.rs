@@ -1165,7 +1165,7 @@ mod doctor_render_tests {
                 labels,
             },
             worker: WorkerDiagnosticsReport {
-                protocol_version: "lean-dup.worker.v1".to_owned(),
+                protocol_version: "lean-dup.worker.v2".to_owned(),
                 worker_version: "0.1.0".to_owned(),
                 lean_version: "Lean 4.30.0".to_owned(),
                 extract_version: "extract.v2".to_owned(),

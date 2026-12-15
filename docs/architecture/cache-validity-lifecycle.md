@@ -37,7 +37,7 @@ Freshness is determined by the inputs that can change Lean semantic rows. Nothin
 
 | Ingredient | Why |
 | --- | --- |
-| index schema and provenance versions | row layout might have changed |
+| index v4, corpus v2 and provenance versions | row layout or required feature fields might have changed |
 | worker protocol version | wire contract might have changed |
 | worker, extraction, feature, probe semantic versions | algorithm might have changed |
 | worker substrate facts (pool transport-protocol version, pooled worker runtime version) | the runtime that produced the rows might have changed |

@@ -18,14 +18,13 @@ use lean_dup_worker::{
     WorkerEvent, WorkerIdentity, WorkerVersion,
 };
 use lean_semantic_search_contract::OpaqueFeatureKey;
-use lean_semantic_search_retrieval::Corpus;
 
 use crate::feature_dto::{feature_to_contract, worker_fingerprints, worker_role_features};
 use crate::store::{Ingest, Store, StoreBuilder, StoreError};
 use crate::{Error, Result};
 
-pub const INDEX_SCHEMA_VERSION: &str = "lean-dup.index.sqlite.v3";
-pub const INDEX_DIAGNOSTIC_SCHEMA_VERSION: &str = "lean-dup.index.v3";
+pub const INDEX_SCHEMA_VERSION: &str = "lean-dup.index.sqlite.v4";
+pub const INDEX_DIAGNOSTIC_SCHEMA_VERSION: &str = "lean-dup.index.v4";
 const INDEX_PROVENANCE_VERSION: &str = "lean-dup.index.provenance.v1";
 const MATHLIB_DECLARATION_CHUNK_SIZE: usize = 32;
 /// Upper bound on concurrent Lean extraction tasks for a mathlib index. The
@@ -174,6 +173,7 @@ pub enum IndexReference {
 #[derive(Debug, Clone)]
 pub struct OpenedIndex {
     path: PathBuf,
+    corpus_token: String,
 }
 
 /// Stable facts about an opened index needed by orchestration layers.
@@ -617,8 +617,10 @@ impl IndexStore {
                 message: format!("index path must resolve to index.sqlite: {}", path.display()),
             });
         }
-        validate_index_schema(&path)?;
-        Ok(OpenedIndex { path })
+        let corpus_token = validate_index_schema(&path)?;
+        let index = OpenedIndex { path, corpus_token };
+        index.open_store()?;
+        Ok(index)
     }
 
     fn label_dir(&self, label: &str) -> PathBuf {
@@ -639,7 +641,10 @@ impl IndexStore {
 
 impl OpenedIndex {
     pub fn from_fixture_path(path: PathBuf) -> Self {
-        Self { path }
+        Self {
+            path,
+            corpus_token: String::new(),
+        }
     }
 
     /// Return stable index facts needed for diagnostics and origin-aware pairing.
@@ -665,7 +670,7 @@ impl OpenedIndex {
 
     /// Open the semantic corpus that sits beside this index.
     fn open_store(&self) -> Result<Store> {
-        Store::open(corpus_path(&self.path)).map_err(store_error)
+        Store::open(corpus_path(&self.path), &self.corpus_token).map_err(store_error)
     }
 
     /// Count matches for each requested semantic key without hydrating rows.
@@ -678,7 +683,7 @@ impl OpenedIndex {
             let store = self.open_store()?;
             let active = keys.iter().filter(|key| !key.is_empty()).collect::<Vec<_>>();
             let tokens = active.iter().map(|key| key_token(key)).collect::<Vec<_>>();
-            let fanouts = store.fanout(&tokens);
+            let fanouts = store.read_fanout(&tokens).map_err(store_error)?;
             let mut counts = BTreeMap::new();
             for (key, count) in active.into_iter().zip(fanouts) {
                 counts.insert(key.clone(), count);
@@ -704,7 +709,8 @@ impl OpenedIndex {
                     continue;
                 }
                 let handles = store
-                    .postings(&key_token(key), STORE_POSTING_LIMIT)
+                    .read_postings(&key_token(key), STORE_POSTING_LIMIT)
+                    .map_err(store_error)?
                     .into_iter()
                     .map(DeclarationHandle)
                     .collect();
@@ -740,7 +746,10 @@ impl OpenedIndex {
             if fingerprint.key.is_empty() {
                 continue;
             }
-            for id in store.postings(&OpaqueFeatureKey::new(fingerprint.key), STORE_POSTING_LIMIT) {
+            for id in store
+                .read_postings(&OpaqueFeatureKey::new(fingerprint.key), STORE_POSTING_LIMIT)
+                .map_err(store_error)?
+            {
                 handles.insert(DeclarationHandle(id));
             }
         }
@@ -748,7 +757,10 @@ impl OpenedIndex {
             if role_feature.key.is_empty() {
                 continue;
             }
-            for id in store.postings(&OpaqueFeatureKey::new(role_feature.key), STORE_POSTING_LIMIT) {
+            for id in store
+                .read_postings(&OpaqueFeatureKey::new(role_feature.key), STORE_POSTING_LIMIT)
+                .map_err(store_error)?
+            {
                 handles.insert(DeclarationHandle(id));
             }
         }
@@ -1356,11 +1368,19 @@ fn insert_display(connection: &Connection, declaration: &DeclarationRow) -> Resu
 /// pairs the two by `declaration_id` and owns posting and feature-row storage;
 /// an unpaired half is simply not indexed.
 fn feed_store(builder: &mut StoreBuilder, declaration: &DeclarationRow, feature: &FeatureRow) -> Result<()> {
+    if feature.module != declaration.module || feature.name != declaration.qualified_name {
+        return Err(Error::Index {
+            message: format!(
+                "worker feature identity differs from declaration {}",
+                declaration.declaration_id
+            ),
+        });
+    }
     builder
         .accept(Ingest::Declaration(declaration.declaration_id.clone()))
         .map_err(store_error)?;
     builder
-        .accept(Ingest::Feature(feature_to_contract(feature)))
+        .accept(Ingest::Feature(&feature_to_contract(feature)))
         .map_err(store_error)?;
     Ok(())
 }
@@ -1370,11 +1390,8 @@ fn corpus_path(index_path: &Path) -> PathBuf {
     index_path.with_file_name("corpus.sqlite")
 }
 
-/// The opaque corpus identity handed to the store: the same content hash that
-/// names the cache entry. The store records it but never reads it back; the
-/// cache entry is reused only when the index beside the corpus carries the same
-/// cache key.
-fn corpus_token(cache_key_json: &str) -> String {
+/// The corpus token binds both files to the same serialized index key.
+pub(crate) fn corpus_token(cache_key_json: &str) -> String {
     hex_digest(cache_key_json.as_bytes())
 }
 
@@ -1405,14 +1422,20 @@ fn sqlite_cache_is_current(index_path: &Path, cache_key_json: &str) -> Result<bo
             Ok(value) => value,
             Err(_) => return Ok(false),
         };
-        Ok(schema_version.as_deref() == Some(INDEX_SCHEMA_VERSION) && cache_key.as_deref() == Some(cache_key_json))
+        Ok(schema_version.as_deref() == Some(INDEX_SCHEMA_VERSION)
+            && cache_key.as_deref() == Some(cache_key_json)
+            && Store::open(corpus_path(index_path), &corpus_token(cache_key_json)).is_ok())
     })
 }
 
-fn validate_index_schema(index_path: &Path) -> Result<()> {
+/// Return the expected corpus token for this display index.
+fn validate_index_schema(index_path: &Path) -> Result<String> {
     let connection = open_readonly(index_path)?;
     if metadata_value(&connection, "schema_version")?.as_deref() == Some(INDEX_SCHEMA_VERSION) {
-        Ok(())
+        let key = metadata_value(&connection, "cache_key")?.ok_or_else(|| Error::Index {
+            message: "index metadata is missing the cache key".to_owned(),
+        })?;
+        Ok(corpus_token(&key))
     } else {
         Err(Error::Index {
             message: format!("unsupported index schema in {}", index_path.display()),
@@ -1507,9 +1530,12 @@ fn load_declaration(connection: &Connection, store: &Store, handle: &Declaration
             message: "declaration handle was not found in index".to_owned(),
         })?;
 
-    let feature = store.declaration_row(declaration_id).ok_or_else(|| Error::Index {
-        message: format!("declaration {declaration_id} is missing from the semantic corpus"),
-    })?;
+    let feature = store
+        .read_feature(declaration_id)
+        .map_err(store_error)?
+        .ok_or_else(|| Error::Index {
+            message: format!("declaration {declaration_id} is missing from the semantic corpus"),
+        })?;
 
     Ok(HydratedDeclaration {
         handle: handle.clone(),
@@ -1804,15 +1830,56 @@ mod tests {
         assert!(cache.path().join("indexes/fixture/latest.json").exists());
 
         let second = store
-            .build_or_reuse(request, &worker, &mut Reporter::new(false, false))
+            .build_or_reuse(request.clone(), &worker, &mut Reporter::new(false, false))
             .unwrap();
         assert_eq!(second.cache_status, CacheStatus::Hit);
         // Cache hit reports the persisted skip count, not a recomputed zero.
         assert_eq!(second.declarations_skipped_by_budget, 0);
         assert_eq!(first.path, second.path);
 
+        let corpus = rusqlite::Connection::open(super::corpus_path(&first.path)).unwrap();
+        corpus
+            .execute("UPDATE metadata SET value = 'unrelated' WHERE key = 'corpus_token'", [])
+            .unwrap();
+        drop(corpus);
+        let error = store.resolve(IndexReference::Label("fixture".to_owned())).unwrap_err();
+        assert!(error.to_string().contains("corpus token"), "{error}");
+        let repaired = store
+            .build_or_reuse(request.clone(), &worker, &mut Reporter::new(false, false))
+            .unwrap();
+        assert_eq!(repaired.cache_status, CacheStatus::Miss);
+
+        // A v1 corpus alongside a current display index must invalidate the pair.
+        // A direct reference cannot rebuild, so it must explain the mismatch.
+        let corpus = rusqlite::Connection::open(super::corpus_path(&first.path)).unwrap();
+        corpus
+            .execute_batch(
+                "UPDATE feature_rows SET row_json = json_remove(row_json, '$.module', '$.name', '$.kind');
+             UPDATE metadata SET value = 'lean-semantic-search.store.sqlite.v1' WHERE key = 'schema_version';",
+            )
+            .unwrap();
+        drop(corpus);
+        let error = store
+            .resolve(IndexReference::Path(first.index_dir.clone()))
+            .unwrap_err();
+        assert!(error.to_string().contains("store schema version"), "{error}");
+        let rebuilt = store
+            .build_or_reuse(request, &worker, &mut Reporter::new(false, false))
+            .unwrap();
+        assert_eq!(rebuilt.cache_status, CacheStatus::Miss);
+        assert_eq!(rebuilt.declaration_count, first.declaration_count);
+
         let by_label = store.resolve(IndexReference::Label("fixture".to_owned())).unwrap();
         let by_path = store.resolve(IndexReference::Path(first.index_dir.clone())).unwrap();
+
+        let corpus = by_label.open_store().unwrap();
+        let row = corpus
+            .read_feature("external:fixture:External.Basic:External.same_as_tiny")
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.module, "External.Basic");
+        assert_eq!(row.name, "External.same_as_tiny");
+        assert_eq!(row.kind, lean_semantic_search_contract::DeclarationKind::Theorem);
 
         let handles = by_label
             .matching_handles(SemanticFeatureQuery {
@@ -2218,8 +2285,8 @@ name = "B"
 
     fn fake_version(features_version: &str) -> WorkerVersion {
         WorkerVersion {
-            protocol_version: "lean-dup.worker.v1".to_owned(),
-            worker_version: "worker.v1".to_owned(),
+            protocol_version: "lean-dup.worker.v2".to_owned(),
+            worker_version: "worker.v2".to_owned(),
             lean_version: Some("lean".to_owned()),
             extract_version: "extract.v1".to_owned(),
             features_version: features_version.to_owned(),

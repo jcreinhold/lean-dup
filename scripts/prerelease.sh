@@ -155,7 +155,7 @@ run_gate "cargo clippy --workspace --all-targets --locked -- -D warnings" \
 # parent CLI must never link libleanshared (only the native lean-dup-worker
 # executable, built separately by install-worker, touches Lean).
 gate_link_invariant() {
-	cargo build --release -p lean-dup --locked
+	cargo build --release -p lean-dup --locked || return
 	local bin="target/release/lean-dup" linked=""
 	if command -v otool >/dev/null 2>&1; then
 		linked="$(otool -L "$bin" | grep -i libleanshared || true)"
@@ -180,14 +180,15 @@ run_gate "boundaries (cargo test -p lean-dup --test boundaries --locked)" \
 
 gate_diagnostics() {
 	mkdir -p target
-	cargo run -p lean-dup --locked -- --version
+	cargo run -p lean-dup --locked -- --version || return
 	cargo run -p lean-dup --locked -- doctor \
 		--workspace tests/fixtures/tiny --module Tiny --format json \
-		>target/doctor-ci.json
-	jq -e '.report_schema_version == "lean-dup.report.v3"' target/doctor-ci.json >/dev/null
-	jq -e '.worker.protocol_version == "lean-dup.worker.v1"' target/doctor-ci.json >/dev/null
+		>target/doctor-ci.json || return
+	jq -e '.report_schema_version == "lean-dup.report.v3" and
+	       .release.index_schema_version == "lean-dup.index.v4" and
+	       .worker.protocol_version == "lean-dup.worker.v2"' target/doctor-ci.json >/dev/null
 }
-run_gate "release diagnostics (report.v3 / worker.v1)" gate_diagnostics
+run_gate "release diagnostics (report.v3 / index.v4 / worker.v2)" gate_diagnostics
 
 # -- Slow fixture gates (skippable with --quick) ----------------------------
 

@@ -9,7 +9,7 @@ import LeanSemanticSearch.LeanCompat
 
 The neutral semantic computation — canonical fingerprints and role features — is
 shared: it comes from the `lean-semantic-search` package (`canonical.expr.v3`,
-`features.roles.v3`). This module owns only the `lean-dup.worker.v1` row payload
+`features.roles.v3`). This module owns only the `lean-dup.worker.v2` row payload
 and the subprocess command integration; it does not reimplement canonicalization.
 
 Callers may store and compare feature keys as opaque semantic facts. They must
@@ -24,7 +24,7 @@ open LeanSemanticSearch
 
 /-- Semantic algorithm marker for Lean-owned feature rows. Matches the shared
     package's `features.roles.v3`; carried explicitly because it is part of the
-    `lean-dup.worker.v1` wire contract. -/
+    `lean-dup.worker.v2` wire contract. -/
 def version : String := "features.roles.v3"
 
 /-- Feature errors are mapped by the worker into protocol error envelopes. -/
@@ -115,18 +115,22 @@ Encode one accepted declaration's semantic features as a protocol payload.
 
 The opaque-key encoders (`Fingerprints.toJson`, `RoleFeatures.featuresJson`,
 `RoleFeatures.markersJson`) are shared and byte-identical to the former local
-ones; this row keeps the `lean-dup.worker.v1` field set (no `source` field).
+ones. The semantic kind can differ from the display kind in the extract row.
 
 Rust may store and compare the returned opaque keys but must not infer Lean
 expression structure from them.
 -/
 def rowPayload
     (declaration : LeanDup.Extract.AcceptedDeclaration)
+    (kind : LeanCompat.DeclarationKind)
     (fingerprints : Canonical.Fingerprints)
     (roleFeatures : Array RoleFeatures.RoleFeature)
     (markers : Array String) : Json :=
   Json.mkObj
     [ ("declaration_id", Json.str declaration.declarationId)
+    , ("module", Json.str declaration.moduleSpec.module)
+    , ("name", Json.str declaration.declName.toString)
+    , ("kind", Json.str kind.label)
     , ("feature_version", Json.str version)
     , ("fingerprints", fingerprints.toJson)
     , ("role_features", RoleFeatures.featuresJson roleFeatures)
@@ -137,7 +141,8 @@ def rowPayload
 /-- Compute the feature-row payload for one accepted declaration. -/
 def featureRow (declaration : LeanDup.Extract.AcceptedDeclaration) : MetaM Json := do
   let (fingerprints, roleFeatures, markers) ← semanticFacts declaration
-  pure (rowPayload declaration fingerprints roleFeatures markers)
+  let kind ← LeanCompat.kindOfConstant declaration.constInfo
+  pure (rowPayload declaration kind fingerprints roleFeatures markers)
 
 /--
 Compute semantic feature rows for accepted declarations in the current Lean

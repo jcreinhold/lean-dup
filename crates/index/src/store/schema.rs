@@ -6,19 +6,15 @@ use rusqlite::Connection;
 
 use super::StoreError;
 
-/// The store's own on-disk schema identity, stored in `metadata` and checked on
-/// open. Bump it when the table layout changes.
-///
-/// It keeps the name of the crate this module came from, because corpora
-/// already in caches carry it. Cache reuse checks only the index beside a
-/// corpus, so changing this value without bumping
-/// [`INDEX_SCHEMA_VERSION`](crate::INDEX_SCHEMA_VERSION) would make cached
-/// entries fail to open instead of rebuilding.
-pub(super) const STORE_SCHEMA_VERSION: &str = "lean-semantic-search.store.sqlite.v1";
+/// Covers both the tables and the JSON contract in `feature_rows`. Version 2
+/// requires the module, full name and semantic kind. Bump
+/// [`INDEX_SCHEMA_VERSION`](crate::INDEX_SCHEMA_VERSION) with every change here
+/// so old pairs get a new cache directory.
+pub(super) const STORE_SCHEMA_VERSION: &str = "lean-semantic-search.store.sqlite.v2";
 
 /// Metadata row keys. Publish writes all four and open requires all four. The
-/// store checks the schema version and reads the document total; it never
-/// interprets the policy version or the corpus token.
+/// store checks the schema version and opaque token, reads the document
+/// total and requires the policy version to be present.
 pub(super) const META_SCHEMA_VERSION: &str = "schema_version";
 pub(super) const META_POLICY_VERSION: &str = "policy_version";
 pub(super) const META_CORPUS_TOKEN: &str = "corpus_token";

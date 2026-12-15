@@ -446,7 +446,7 @@ fn version_reports_release_identity_without_workspace() {
         .stdout(predicate::str::contains("git revision:"))
         .stdout(predicate::str::contains("build profile:"))
         .stdout(predicate::str::contains("report schema: lean-dup.report.v3"))
-        .stdout(predicate::str::contains("index schema: lean-dup.index.v3"))
+        .stdout(predicate::str::contains("index schema: lean-dup.index.v4"))
         .stdout(predicate::str::contains("cache key: rust-cli-cache.v1"))
         .stdout(predicate::str::contains("doctor --workspace <workspace>"));
 }
@@ -475,14 +475,11 @@ fn doctor_json_reports_cache_lifecycle_diagnostics() {
     // every release without re-breaking this assertion.
     assert_eq!(payload["release"]["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(payload["release"]["report_schema_version"], "lean-dup.report.v3");
-    assert_eq!(payload["release"]["index_schema_version"], "lean-dup.index.v3");
+    assert_eq!(payload["release"]["index_schema_version"], "lean-dup.index.v4");
     assert_eq!(payload["release"]["cache_key_version"], "rust-cli-cache.v1");
-    assert_eq!(payload["worker"]["protocol_version"], "lean-dup.worker.v1");
-    // The worker version is the Lean capability's corpus identity (`LeanDup.Protocol`
-    // `workerVersion`) and folds into the index cache key, so it is deliberately
-    // decoupled from the release version: it only bumps when worker *output* changes,
-    // not on every release. This release preserves byte-identical rows, so it stays.
-    assert_eq!(payload["worker"]["worker_version"], "0.1.0");
+    assert_eq!(payload["worker"]["protocol_version"], "lean-dup.worker.v2");
+    // The worker version changes with the feature row shape, independently of the CLI release.
+    assert_eq!(payload["worker"]["worker_version"], "0.2.0");
     assert!(
         payload["worker"]["supported_commands"]
             .as_array()

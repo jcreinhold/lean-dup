@@ -1,4 +1,4 @@
-# Worker protocol v1
+# Worker protocol v2
 
 The Lean worker answers five commands served by the native `lean-dup-worker` executable over line-framed JSONL. This
 document is the caller-facing contract: schema versions, command guarantees, what Rust may rely on, and what stays
@@ -78,9 +78,10 @@ Response frames, one JSON object per line:
   (`ok: false` maps to a fatal worker diagnostic);
 * `{"result": <payload>}` — the terminal frame of `version`.
 
-Common request fields are unchanged from the wire schema: `schema_version` (required, `lean-dup.worker.v1`), `command`,
-optional required `capabilities`, and optional `extensions`. There is no `request_id`: one command runs at a time per
-child, so correlation is the line order.
+The parent sends `version` before the first streaming command to each child. It requires
+`protocol_version = "lean-dup.worker.v2"` in the result. This check covers the installer smoke test, replacement
+children and direct streaming callers. The native envelope carries `command` and `request`. One command runs at a
+time per child, so line order correlates replies with requests.
 
 Two protocol surfaces are **not** worker commands and are composed Rust-side instead:
 
@@ -161,7 +162,7 @@ Request payload:
 - `modules`: nonempty array of module descriptors with `module` and `origin`.
 - `include_private`, `include_generated`: booleans.
 - `max_heartbeats`: optional natural number; the per-declaration Lean elaboration heartbeat budget in the same units the
-  toolchain prints (`0` = unlimited). Additive `lean-dup.worker.v1` field; omitted means the worker's default. A
+  toolchain prints (`0` = unlimited). Additive `lean-dup.worker.v2` field; omitted means the worker's default. A
   declaration whose elaboration exceeds the budget is skipped, not fatal (see *Heartbeat budget and skips* below).
 
 - *Callers may rely on:* one `declaration_row` per declaration accepted by the request filters; declaration ids stable
@@ -183,7 +184,7 @@ Request payload:
 - `declaration_ids`: optional array of ids previously emitted under the same schema/cache context.
 - `include_private`, `include_generated`: booleans.
 - `max_heartbeats`: optional natural number; same meaning as for `extract` (`0` = unlimited). Additive
-  `lean-dup.worker.v1` field. A declaration whose feature computation exceeds the budget is skipped, not fatal.
+  `lean-dup.worker.v2` field. A declaration whose feature computation exceeds the budget is skipped, not fatal.
 
 - *Callers may rely on:* feature rows using declaration ids from `extract` when supplied; fingerprint and feature-key
   equality being meaningful under the advertised semantic algorithm versions; `binder_count` as a Lean-computed
@@ -205,7 +206,7 @@ Request payload:
 - `declaration_chunk_size`: optional natural number, a private worker hint.
 - `declaration_parallelism`: optional natural number, derived by Rust from the effective `LEAN_NUM_THREADS` setting.
 - `max_heartbeats`: optional natural number; same meaning as for `extract` (`0` = unlimited). Additive
-  `lean-dup.worker.v1` field. Declarations exceeding the budget that cannot be split further are skipped, not fatal.
+  `lean-dup.worker.v2` field. Declarations exceeding the budget that cannot be split further are skipped, not fatal.
 
 - *Callers may rely on:* streamed `declaration_row` and `feature_row` envelopes using the same row schemas as `extract`
   and `features`; progress events before import, after import, after declaration enumeration, at chunk start/finish, and
@@ -228,7 +229,7 @@ Request payload:
 - `pairs`: array of pair descriptors with `pair_id`, `left_declaration_id`, `right_declaration_id`.
 - `max_pairs`: optional positive integer; a defensive limit, not retrieval policy. Rust owns batching.
 - `max_heartbeats`: optional natural number; same meaning as for `extract` (`0` = unlimited). Additive
-  `lean-dup.worker.v1` field. Probe already recovers from per-pair heartbeat timeouts via chunk-split and `unavailable`.
+  `lean-dup.worker.v2` field. Probe already recovers from per-pair heartbeat timeouts via chunk-split and `unavailable`.
 
 - *Callers may rely on:* one `probe_result` per accepted pair unless the command fails fatally before pair processing;
   unavailable pair results being nonfatal when imports succeeded; boolean probe fields being meaningful only under the
@@ -271,6 +272,11 @@ A caller may show `statement_text` but must not hash, parse, normalize, or compa
 ### `feature_row`
 
 - `declaration_id`: opaque id from the same schema/cache context.
+- `module`: defining module, matching the declaration row.
+- `name`: full Lean name, matching the declaration row's `qualified_name`.
+- `kind`: semantic-search classification from `LeanCompat.kindOfConstant`. A registered instance has kind
+  `instance`. Both regular definitions and abbreviations otherwise have kind `definition`. The declaration
+  row retains its display kind, including `def` or `abbrev`.
 - `feature_version`: semantic feature algorithm version.
 - `fingerprints`: object with opaque strings for `statement`, `safe_binder_permutation`, `connective_shape`,
   `conclusion_shape`.
@@ -309,7 +315,7 @@ semantic results.
 
 - `row_counts`: object mapping emitted row/event kinds to nonnegative counts.
 - `skipped`: nonnegative integer; declarations omitted because their elaboration exceeded the heartbeat budget. Additive
-  `lean-dup.worker.v1` field; absent or `0` when nothing was skipped.
+  `lean-dup.worker.v2` field; absent or `0` when nothing was skipped.
 - `elapsed_ms`: nonnegative integer or null.
 
 `complete` is the commit point. Rust discards result rows from a command that exits before `complete`.
@@ -344,7 +350,10 @@ progress settings unless those settings change emitted semantic rows.
 
 ## Versioning and compatibility
 
-The v1 schema uses `schema_version = "lean-dup.worker.v1"`. A v1 minor extension may add optional fields only under
+Worker 0.2.0 implements `lean-dup.worker.v2`. Its feature rows require `module`, `name` and `kind`. The parent
+rejects v1 before indexing and asks for `lean-dup install-worker --force`. Audit JSON remains on report v3.
+
+A v2 minor extension may add optional fields only under
 `extensions` or in explicitly optional payload fields. Adding a required field, removing a field, changing a field
 meaning, changing a required command, or changing an existing enum meaning requires a new major version.
 

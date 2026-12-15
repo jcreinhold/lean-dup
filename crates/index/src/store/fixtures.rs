@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use lean_semantic_search_contract::{
-    DeclarationFeatureRow, Fingerprints, OpaqueFeatureKey, RoleFeature, SEMANTIC_FEATURE_VERSION, SourcePosition,
-    SourceSpan,
+    DeclarationFeatureRow, DeclarationKind, Fingerprints, OpaqueFeatureKey, RoleFeature, SEMANTIC_FEATURE_VERSION,
+    SourcePosition, SourceSpan,
 };
 use rusqlite::{Connection, OpenFlags};
 
@@ -38,6 +38,9 @@ pub(super) fn declaration(
 ) -> DeclarationFeatureRow {
     DeclarationFeatureRow {
         declaration_id: id.to_owned(),
+        module: "Fixture".to_owned(),
+        name: format!("Fixture.{id}"),
+        kind: DeclarationKind::Theorem,
         feature_version: SEMANTIC_FEATURE_VERSION.to_owned(),
         fingerprints,
         role_features,
@@ -52,6 +55,9 @@ pub(super) fn declaration(
 pub(super) fn rich_declaration(id: &str) -> DeclarationFeatureRow {
     DeclarationFeatureRow {
         declaration_id: id.to_owned(),
+        module: "Fixture".to_owned(),
+        name: format!("Fixture.{id}"),
+        kind: DeclarationKind::Theorem,
         feature_version: SEMANTIC_FEATURE_VERSION.to_owned(),
         fingerprints: fingerprints(id),
         role_features: vec![
@@ -138,7 +144,7 @@ pub(super) fn start_build(
             .accept(Ingest::Declaration(row.declaration_id.clone()))
             .map_err(|error| error.to_string())?;
         builder
-            .accept(Ingest::Feature(row.clone()))
+            .accept(Ingest::Feature(row))
             .map_err(|error| error.to_string())?;
     }
     Ok(builder)
@@ -153,7 +159,7 @@ pub(super) fn build_store(path: &Path, corpus_token: &str, rows: &[DeclarationFe
     let published = start_build(path, corpus_token, rows)?
         .publish()
         .map_err(|error| error.to_string())?;
-    Store::open(published).map_err(|error| error.to_string())
+    Store::open(published, corpus_token).map_err(|error| error.to_string())
 }
 
 /// Every entry in the directory holding `path` other than `path` itself, such

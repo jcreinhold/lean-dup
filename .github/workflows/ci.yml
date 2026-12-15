@@ -77,10 +77,7 @@ jobs:
       - name: Build lean/ and Lean fixtures
         run: |
           set -euo pipefail
-          # The lean/ package builds the LeanDup shared-facet capability dylib
-          # that the lean-rs-worker-parent pool loads (Rust drives Lean through
-          # the pool, not a subprocess). This also produces LeanDup.olean, which
-          # the audit pipeline imports, so cargo tests find it.
+          # Check the development package before provisioning its native JSONL worker.
           ( cd lean && lake build LeanDup )
           for fixture in tests/fixtures/tiny tests/fixtures/external tests/fixtures/source-backed tests/fixtures/large-type; do
             ( cd "$fixture" && lake build )
@@ -111,7 +108,8 @@ jobs:
             --workspace tests/fixtures/tiny --module Tiny --format json \
             > target/doctor-ci.json
           jq -e '.report_schema_version == "lean-dup.report.v3"' target/doctor-ci.json
-          jq -e '.worker.protocol_version == "lean-dup.worker.v1"' target/doctor-ci.json
+          jq -e '.release.index_schema_version == "lean-dup.index.v4"' target/doctor-ci.json
+          jq -e '.worker.protocol_version == "lean-dup.worker.v2"' target/doctor-ci.json
       - name: Fixture evals
         run: |
           set -euo pipefail

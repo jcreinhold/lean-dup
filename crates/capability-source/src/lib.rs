@@ -135,7 +135,7 @@ fn materialize_build_root(
 open Lake DSL
 
 package lean_dup_worker where
-  version := v!"0.1.0"
+  version := v!"0.2.0"
 
 require {} from {:?}
 

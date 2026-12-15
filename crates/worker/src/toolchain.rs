@@ -1,17 +1,14 @@
 //! Per-toolchain worker provisioning and runtime resolution.
 //!
-//! `lean-dup` ships the parent CLI Lean-free; the toolchain-specific artifacts —
-//! the `lean-dup-worker-child` binary, the `LeanDup` capability dylib, and its
-//! dependency dylibs — are built on the user's machine by `lean-dup
-//! install-worker` into `<install_root>/<toolchain-id>/`. This module owns that
+//! `lean-dup` ships the parent CLI Lean-free. `lean-dup install-worker` builds
+//! the native `lean-dup-worker` executable on the user's machine under
+//! `<install_root>/<toolchain-id>/`. This module owns that
 //! install layout and the two operations over it:
 //!
 //! - **resolution** ([`resolve_installed_worker`]): given an audited workspace,
 //!   read its `lean-toolchain` pin and return the matching [`InstalledWorker`],
-//!   or a [`ProvisionError`] whose message names the exact `install-worker`
-//!   command that produces it. The audited project's `.olean` files are loaded
-//!   by the worker's Lean runtime, so the worker must match *that project's*
-//!   toolchain — not a single global pin.
+//!   or a [`ProvisionError`]. The audited project's `.olean` files must match
+//!   the version of Lean supported by the packaged worker.
 //! - **provenance** ([`WorkerSidecar`]): the `worker.json` record `install-worker`
 //!   writes beside the artifacts and resolution reads back, so header drift
 //!   (the toolchain's `lean.h` changing under a built worker) and a failed
@@ -27,9 +24,9 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 /// `lean-dup`'s development-pinned toolchain: what `<repo>/lean` builds against
-/// and the default when an audited workspace has no readable `lean-toolchain`.
+/// and the default when an audited workspace has no `lean-toolchain`.
 /// A drift test asserts it equals `<repo>/lean/lean-toolchain`.
-pub const PINNED_TOOLCHAIN: &str = "leanprover/lean4:v4.36.0";
+pub const PINNED_TOOLCHAIN: &str = "leanprover/lean4:v4.37.0";
 
 /// File name of the per-toolchain worker executable inside an install dir.
 pub const WORKER_FILE_NAME: &str = "lean-dup-worker";
@@ -75,11 +72,21 @@ impl ToolchainId {
     ///
     /// # Errors
     ///
-    /// [`ToolchainError::FileMissing`] if absent/unreadable; forwards
-    /// [`Self::parse`] otherwise.
+    /// Returns [`ToolchainError::FileMissing`] for an absent pin and
+    /// [`ToolchainError::Unreadable`] for a read failure. Propagates parse errors.
     pub fn from_lake_root(root: &Path) -> Result<Self, ToolchainError> {
         let path = root.join("lean-toolchain");
-        let contents = std::fs::read_to_string(&path).map_err(|_| ToolchainError::FileMissing(path.clone()))?;
+        let contents = std::fs::read_to_string(&path).map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound
+                && path
+                    .symlink_metadata()
+                    .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+            {
+                ToolchainError::FileMissing(path)
+            } else {
+                ToolchainError::Unreadable(path, error)
+            }
+        })?;
         Self::parse(&contents)
     }
 
@@ -88,7 +95,29 @@ impl ToolchainId {
     /// `unwrap_or_else` keeps the function total without a panic.
     #[must_use]
     pub fn pinned() -> Self {
-        Self::parse(PINNED_TOOLCHAIN).unwrap_or_else(|_| Self("v4.36.0".to_owned()))
+        Self::parse(PINNED_TOOLCHAIN).unwrap_or_else(|_| Self("v4.37.0".to_owned()))
+    }
+
+    /// Select the worker toolchain for installation or use. An explicit
+    /// label takes precedence. Only an absent workspace pin allows fallback.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProvisionError::InvalidPin`] for unreadable or malformed pins,
+    /// or [`ProvisionError::Unsupported`] for a different Lean version.
+    pub fn for_worker(root: &Path, explicit: Option<&str>) -> Result<Self, ProvisionError> {
+        let selected = match explicit {
+            Some(label) => Self::parse(label),
+            None => match Self::from_lake_root(root) {
+                Err(ToolchainError::FileMissing(_)) => Ok(Self::pinned()),
+                result => result,
+            },
+        }
+        .map_err(ProvisionError::InvalidPin)?;
+        if selected != Self::pinned() {
+            return Err(ProvisionError::Unsupported(selected));
+        }
+        Ok(selected)
     }
 
     /// Resolve the selected toolchain under `ELAN_HOME/toolchains`.
@@ -216,7 +245,7 @@ pub struct InstalledWorker {
 ///
 /// [`ProvisionError`] when no usable worker is installed for the pin.
 pub fn resolve_installed_worker(workspace_root: &Path) -> Result<InstalledWorker, ProvisionError> {
-    let id = ToolchainId::from_lake_root(workspace_root).unwrap_or_else(|_| ToolchainId::pinned());
+    let id = ToolchainId::for_worker(workspace_root, None)?;
     resolve_in(&install_dir(&id), &id)
 }
 
@@ -394,6 +423,7 @@ impl WorkerSidecar {
 pub enum ToolchainError {
     Unparseable(String),
     FileMissing(PathBuf),
+    Unreadable(PathBuf, io::Error),
     ElanMissing { toolchain: ToolchainId, elan_dir: PathBuf },
 }
 
@@ -401,6 +431,7 @@ impl fmt::Display for ToolchainError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unparseable(raw) => write!(f, "could not parse lean-toolchain string: {raw:?}"),
+            Self::Unreadable(path, error) => write!(f, "could not read {}: {error}", path.display()),
             Self::FileMissing(path) => write!(f, "lean-toolchain file not found at {}", path.display()),
             Self::ElanMissing { toolchain, elan_dir } => write!(
                 f,
@@ -415,10 +446,13 @@ impl fmt::Display for ToolchainError {
 
 impl std::error::Error for ToolchainError {}
 
-/// Why a usable worker could not be resolved for an audited workspace. Every
-/// variant's [`std::fmt::Display`] names the `install-worker` command that fixes it.
+/// Why a usable worker could not be resolved for an audited workspace.
 #[derive(Debug)]
 pub enum ProvisionError {
+    /// The project declared a malformed or unreadable toolchain pin.
+    InvalidPin(ToolchainError),
+    /// The project's Lean version is incompatible with this worker.
+    Unsupported(ToolchainId),
     /// No worker is installed for this toolchain.
     NotInstalled {
         toolchain: ToolchainId,
@@ -442,6 +476,11 @@ pub enum ProvisionError {
 impl fmt::Display for ProvisionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::InvalidPin(error) => error.fmt(f),
+            Self::Unsupported(toolchain) => write!(
+                f,
+                "unsupported Lean toolchain {toolchain}. This version of lean-dup requires {PINNED_TOOLCHAIN}"
+            ),
             Self::NotInstalled { toolchain, install_cmd } => write!(
                 f,
                 "no lean-dup worker is installed for toolchain {toolchain}; run: {install_cmd}"
@@ -501,8 +540,23 @@ mod tests {
 
     #[test]
     fn pinned_matches_the_constant() {
-        assert_eq!(ToolchainId::pinned().as_str(), "v4.36.0");
+        assert_eq!(ToolchainId::pinned().as_str(), "v4.37.0");
         assert_eq!(ToolchainId::pinned().elan_label(), PINNED_TOOLCHAIN);
+        for project in [
+            "",
+            "lean",
+            "tests/fixtures/tiny",
+            "tests/fixtures/external",
+            "tests/fixtures/source-backed",
+            "tests/fixtures/large-type",
+        ] {
+            let root = lean_dup_test_support::repo_root().join(project);
+            assert_eq!(
+                ToolchainId::from_lake_root(&root).unwrap(),
+                ToolchainId::pinned(),
+                "{project}"
+            );
+        }
     }
 
     #[test]
@@ -510,6 +564,36 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         fs::write(tmp.path().join("lean-toolchain"), "leanprover/lean4:v4.31.0\n").unwrap();
         assert_eq!(ToolchainId::from_lake_root(tmp.path()).unwrap().as_str(), "v4.31.0");
+        assert!(matches!(
+            super::resolve_installed_worker(tmp.path()),
+            Err(ProvisionError::Unsupported(_))
+        ));
+    }
+
+    #[test]
+    fn only_an_absent_pin_allows_fallback() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("lean-toolchain");
+        assert_eq!(
+            ToolchainId::for_worker(dir.path(), None).unwrap(),
+            ToolchainId::pinned()
+        );
+        for bad in ["", "leanprover/lean4:v4.37.0 invalid", "other/lean:v4.37.0"] {
+            fs::write(&file, bad).unwrap();
+            assert!(matches!(
+                resolve_installed_worker(dir.path()),
+                Err(ProvisionError::InvalidPin(_))
+            ));
+            assert!(matches!(
+                ToolchainId::for_worker(dir.path(), Some(bad)),
+                Err(ProvisionError::InvalidPin(_))
+            ));
+        }
+        fs::write(&file, [0xff]).unwrap();
+        assert!(matches!(
+            resolve_installed_worker(dir.path()),
+            Err(ProvisionError::InvalidPin(ToolchainError::Unreadable(..)))
+        ));
     }
 
     #[test]
@@ -534,7 +618,7 @@ mod tests {
         let ProvisionError::NotInstalled { install_cmd, .. } = err else {
             panic!("expected NotInstalled, got {err:?}");
         };
-        assert!(install_cmd.contains("install-worker --toolchain v4.36.0"));
+        assert!(install_cmd.contains("install-worker --toolchain v4.37.0"));
     }
 
     #[test]
@@ -580,7 +664,7 @@ mod tests {
         let actual = id
             .elan_dir_path_from(Some(root.path().to_path_buf()), None, None)
             .unwrap();
-        assert_eq!(actual, root.path().join("toolchains/leanprover--lean4---v4.36.0"));
+        assert_eq!(actual, root.path().join("toolchains/leanprover--lean4---v4.37.0"));
     }
 
     #[test]
@@ -590,7 +674,7 @@ mod tests {
         let actual = id
             .elan_dir_path_from(None, Some(home.path().to_path_buf()), None)
             .unwrap();
-        assert_eq!(actual, home.path().join(".elan/toolchains/leanprover--lean4---v4.36.0"));
+        assert_eq!(actual, home.path().join(".elan/toolchains/leanprover--lean4---v4.37.0"));
     }
 
     #[test]
@@ -606,7 +690,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             actual,
-            cwd.path().join("private-elan/toolchains/leanprover--lean4---v4.36.0")
+            cwd.path().join("private-elan/toolchains/leanprover--lean4---v4.37.0")
         );
     }
 
@@ -617,7 +701,7 @@ mod tests {
         let actual = id
             .elan_dir_path_from(Some(PathBuf::new()), None, Some(cwd.path().to_path_buf()))
             .unwrap();
-        assert_eq!(actual, cwd.path().join("toolchains/leanprover--lean4---v4.36.0"));
+        assert_eq!(actual, cwd.path().join("toolchains/leanprover--lean4---v4.37.0"));
     }
 
     #[test]
@@ -625,12 +709,12 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let configured = root.path().join("missing-elan");
         let default = root.path().join("user-home");
-        std::fs::create_dir_all(default.join(".elan/toolchains/leanprover--lean4---v4.36.0")).unwrap();
+        std::fs::create_dir_all(default.join(".elan/toolchains/leanprover--lean4---v4.37.0")).unwrap();
         let id = ToolchainId::pinned();
         let actual = id
             .elan_dir_path_from(Some(configured.clone()), Some(default), None)
             .unwrap();
-        assert_eq!(actual, configured.join("toolchains/leanprover--lean4---v4.36.0"));
+        assert_eq!(actual, configured.join("toolchains/leanprover--lean4---v4.37.0"));
         assert!(!actual.is_dir());
     }
 

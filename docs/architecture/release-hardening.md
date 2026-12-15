@@ -54,12 +54,12 @@ surface.
 Representative output:
 
 ```text
-lean-dup 0.2.2
+lean-dup 0.5.0
 package: lean-dup
 git revision: 647094d17ac9
 build profile: debug
 report schema: lean-dup.report.v3
-index schema: lean-dup.index.v3
+index schema: lean-dup.index.v4
 cache key: rust-cli-cache.v1
 worker: run `lean-dup doctor --workspace <workspace> --format json` for Lean worker facts
 ```
@@ -87,7 +87,7 @@ Doctor output uses redacted path references such as:
 
 It must not expose absolute private paths, cache-entry file names, storage vocabulary, worker rows, or subprocess
 transport details. The index crate continues to own the internal persisted schema string; release diagnostics use the
-storage-neutral label `lean-dup.index.v3`.
+storage-neutral label `lean-dup.index.v4`.
 
 ## CI Contract
 
@@ -99,7 +99,7 @@ The CI workflow runs on pull requests, including documentation changes. It check
 - `cargo test --workspace --locked`;
 - CLI boundary tests;
 - `lean-dup --version`;
-- `doctor --format json` on `tests/fixtures/tiny`;
+- `doctor --format json` on `tests/fixtures/tiny` with report v3, worker v2 and index v4;
 - default and hard-negative fixture evals;
 - ordinary audit report-contract JSON checks.
 
@@ -118,8 +118,8 @@ lean-dup doctor --workspace /path/to/lake/workspace --format json
 ```
 
 `cargo install lean-dup` builds **pure Rust** — the parent binary does not link `libleanshared`, so no Lean toolchain is
-needed on the build path. The toolchain-specific worker (the `lean-dup-worker-child` binary plus the `LeanDup`
-capability dylib) is built on the user's machine by `install-worker`, into
+needed on the build path. The native `lean-dup-worker` executable is built on the user's machine by
+`install-worker` under
 `<data_local>/lean-dup/workers/<toolchain-id>/`, and resolved at runtime from the audited project's `lean-toolchain`
 pin. This is the seam the `release.yml` `verify` gate enforces with the **parent ⊥ libleanshared** check.
 

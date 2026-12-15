@@ -64,8 +64,7 @@ in **three** places already, in the commits being released:
 - the matching `jq` assertion in `.github/workflows/ci.yml`, and
 - the relevant `docs/architecture/*.md`.
 
-CI asserts the exact strings (`lean-dup.report.v3`, `lean-dup.worker.v1`); a drift here fails the check job. If they are
-out of sync, fix before tagging.
+CI asserts `lean-dup.report.v3`, `lean-dup.worker.v2` and `lean-dup.index.v4`. Fix any drift before tagging.
 
 ### 5. Tag — irreversible
 

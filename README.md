@@ -7,7 +7,7 @@ assets.
 
 ## Requirements
 
-The development Lean pin is `leanprover/lean4:v4.36.0`. Worker and Rust runtime qualification is pending.
+Version 0.5 supports Lean `leanprover/lean4:v4.37.0` only.
 Use Rust 1.94+ (`edition = "2024"`) and a Lake workspace with a successful build and `.olean` files for the modules
 to be audited.
 
@@ -19,7 +19,7 @@ cargo install lean-dup
 
 `cargo install lean-dup` ships the auditor as **pure Rust** — the parent binary does not link `libleanshared`, so no
 Lean toolchain is needed on the build path. The Lean worker that reads your project's `.olean` files is built on your
-machine, once per toolchain you audit:
+machine with Lean 4.37.0.
 
 ```sh
 # Run inside your Lake project (uses its lean-toolchain), or pass --toolchain <id>.
@@ -35,7 +35,8 @@ the audited project's `lean-toolchain` pin; if one is not installed, `lean-dup` 
 only the matching elan toolchain (`elan toolchain install <id>`) — no Rust toolchain.
 
 After upgrading `lean-dup`, run `lean-dup install-worker --force` for an existing toolchain to rebuild its worker
-from the updated packaged source. The ordinary install reuses workers with a passing smoke test and matching Lean headers.
+from the updated packaged source. Version 0.5 requires worker protocol v2. Audits automatically rebuild local
+indexes made by older versions. Rebuild any saved external index before using it for comparison.
 
 Optional tools such as `lean-dup-vector` are external extensions and are not required for the core audit workflow.
 

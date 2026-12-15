@@ -8,8 +8,8 @@ local and deterministic: no network, no embeddings, no proof-term analysis. The 
 only reads source, builds Lean artifacts through Lake, and writes indexes/reports/diagnostics under the cache root or
 `target/`.
 
-It is a Rust workspace (`edition = "2024"`, Rust 1.94+) plus a small Lean worker package under `lean/`. The Lean
-development pin is `leanprover/lean4:v4.36.0`. The packaged installer uses the published semantic runtime payload.
+It is a Rust workspace (`edition = "2024"`, Rust 1.94+) plus a small Lean worker package under `lean/`. The
+only supported Lean pin is `leanprover/lean4:v4.37.0`. The packaged installer uses the semantic runtime payload.
 
 ## Local files and evidence
 
@@ -27,8 +27,8 @@ development pin is `leanprover/lean4:v4.36.0`. The packaged installer uses the p
 ```sh
 # Build (the parent CLI is pure Rust — it does not link libleanshared)
 cargo build --release -p lean-dup
-# Optional direct Lean developer check, after materializing semantic search:
-# LEAN_DUP_SEMANTIC_SEARCH_ROOT=/path/to/materialized/lean-semantic-search lake -d lean build LeanDup
+# Direct developer check against the semantic-search revision in the Lake file
+lake -d lean build LeanDup lean-dup-worker
 
 # Provision the per-toolchain worker (native lean-dup-worker executable).
 # install-worker builds them into <data_local>/lean-dup/workers/<toolchain-id>/; tests/CI
@@ -52,8 +52,8 @@ cargo run -p lean-dup -- eval --suite default --format json
 ```
 
 Tests shell out to `lake`: `crates/eval` and the CLI integration suite build/audit the Lean fixtures under
-`tests/fixtures/{tiny,external,source-backed}`. Those fixtures must be `lake build`-ed (and `lean/` built) before the
-Rust tests can find the `.olean` artifacts — see `.github/workflows/ci.yml` for the exact pre-build sequence CI uses.
+`tests/fixtures/{tiny,external,source-backed,large-type}`. Build those fixtures and `lean/` before running Rust
+tests so they can find the `.olean` artifacts. See `.github/workflows/ci.yml` for the pre-build sequence.
 The worker integration tests build the native `lean-dup-worker` executable on first run (memoized on disk under
 the install dir).
 
@@ -71,10 +71,8 @@ single rule above everything else:
   ranking, reporting, evaluation.
 
 Rust talks to Lean only through the narrow, versioned worker protocol (`docs/architecture/worker-protocol.md`), carried
-by the native `lean-dup-worker` executable spoken to over JSONL (no
-subprocess). Rust must **not** inspect Lean `Expr`s, recompute semantic fingerprints from pretty-printed type text, or
-rely on pretty-printed statement strings as anything but display. The request schema and JSON payloads are transport,
-not architecture.
+by the native `lean-dup-worker` subprocess over JSONL. Rust must **not** inspect Lean `Expr`s, recompute semantic
+fingerprints from pretty-printed type text, or rely on pretty-printed statement strings as anything but display.
 
 ## Layout and boundaries
 
@@ -111,8 +109,8 @@ label like `mathlib` implying proof-grade evidence without provenance.
 ## Conventions that bite
 
 - **Schema versions are contracts.** CI asserts exact strings: `report_schema_version == "lean-dup.report.v3"`,
-  `worker.protocol_version == "lean-dup.worker.v1"`. Bumping a schema means updating its doc and the CI assertions
-  together. Audit JSON is additive.
+  `worker.protocol_version == "lean-dup.worker.v2"`, and `release.index_schema_version == "lean-dup.index.v4"`.
+  Bumping a schema means updating its doc and the CI assertions together. Audit JSON is additive.
 - **stdout stays parseable.** Progress and `--profile` output go to **stderr only** so `--format json` stdout is never
   corrupted. Keep it that way.
 - **Default queue is high-precision, not a dump.** Feature-only/noisy groups are hidden unless the user passes
@@ -121,7 +119,7 @@ label like `mathlib` implying proof-grade evidence without provenance.
   semantic versions, include policy, selected roots, relevant deps, the `--max-heartbeats` budget) — never unrelated
   non-Lean files or broad repo dirtiness. Default cache root `~/.cache/lean-dup`, override `LEAN_DUP_CACHE_DIR`.
 - **Heartbeat budget is Lean-owned, skips are non-fatal.** `--max-heartbeats N` (worker default 200000; `0` = unlimited)
-  threads to the worker as an optional additive `lean-dup.worker.v1` payload field. A declaration exceeding the budget
+  threads to the worker as an optional additive `lean-dup.worker.v2` payload field. A declaration exceeding the budget
   is skipped (its rows omitted), never aborting the run; the count is persisted in index metadata and surfaced
   (`workspace.declarations_skipped_by_budget` in audit JSON, a stderr event). Rust supplies the budget but never
   inspects elaboration state — the skip strategy lives in `lean/LeanDup` (`forEachDeclarationSkippingSlow`).

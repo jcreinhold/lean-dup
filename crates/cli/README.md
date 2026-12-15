@@ -11,7 +11,7 @@ cargo install lean-dup
 ```
 
 `cargo install lean-dup` ships the auditor Lean-free. The Lean worker that reads your project's `.olean` files is built
-on your machine, once per toolchain you audit:
+on your machine. Version 0.5 supports Lean 4.37.0 only.
 
 ```sh
 # Run inside your Lake project (uses its lean-toolchain), or pass --toolchain.

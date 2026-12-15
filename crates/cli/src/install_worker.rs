@@ -97,11 +97,7 @@ fn install(args: &InstallWorkerArgs) -> Result<PathBuf, String> {
 /// The toolchain to build for: `--toolchain` wins, else the current directory's
 /// `lean-toolchain`, else lean-dup's development pin.
 fn resolve_toolchain(args: &InstallWorkerArgs) -> Result<ToolchainId, String> {
-    if let Some(raw) = &args.toolchain {
-        return ToolchainId::parse(raw).map_err(|error| error.to_string());
-    }
-    let cwd = std::env::current_dir().map_err(|error| format!("read current directory: {error}"))?;
-    Ok(ToolchainId::from_lake_root(&cwd).unwrap_or_else(|_| ToolchainId::pinned()))
+    ToolchainId::for_worker(Path::new("."), args.toolchain.as_deref()).map_err(|error| error.to_string())
 }
 
 /// Whether `dest` already holds a usable, header-fresh, smoke-passing worker for

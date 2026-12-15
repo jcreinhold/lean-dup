@@ -275,6 +275,11 @@ pub struct DeclarationRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeatureRow {
     pub declaration_id: String,
+    pub module: String,
+    /// Full Lean name, including the namespace.
+    pub name: String,
+    /// Semantic classification, independent of the display kind in `DeclarationRow`.
+    pub kind: lean_semantic_search_contract::DeclarationKind,
     pub feature_version: String,
     pub fingerprints: Fingerprints,
     pub role_features: Vec<RoleFeature>,
@@ -535,7 +540,7 @@ mod tests {
         let client = WorkerClient::new();
         let call = client.version(tiny_root()).unwrap();
         let version = call.rows.first().unwrap();
-        assert_eq!(version.protocol_version, "lean-dup.worker.v1");
+        assert_eq!(version.protocol_version, "lean-dup.worker.v2");
         for command in ["extract", "features", "probe", "doctor", "version"] {
             assert!(version.supported_commands.iter().any(|value| value == command));
         }
@@ -546,9 +551,9 @@ mod tests {
         lean_dup_test_support::ensure_worker_provisioned();
         let call = WorkerClient::new().worker_identity(tiny_root()).unwrap();
         let identity = call.rows.first().unwrap();
-        assert_eq!(identity.semantic.protocol_version, "lean-dup.worker.v1");
+        assert_eq!(identity.semantic.protocol_version, "lean-dup.worker.v2");
         // The substrate protocol version is the pool transport framing version,
-        // distinct from the `lean-dup.worker.v1` schema string.
+        // distinct from the `lean-dup.worker.v2` schema string.
         assert!(!identity.substrate.worker_version.is_empty());
     }
 
@@ -562,7 +567,7 @@ mod tests {
     #[test]
     fn unknown_required_capability_is_rejected_before_command_use() {
         let version = super::WorkerVersion {
-            protocol_version: "lean-dup.worker.v1".to_owned(),
+            protocol_version: "lean-dup.worker.v2".to_owned(),
             worker_version: "0.1.0".to_owned(),
             lean_version: None,
             extract_version: "e".to_owned(),
@@ -648,6 +653,46 @@ mod tests {
             .unwrap();
         assert_eq!(call.rows.len(), 1);
         assert_eq!(call.rows[0].feature_version, "features.roles.v3");
+    }
+
+    #[test]
+    fn feature_identity_and_semantic_kind_are_independent_of_display_kind() {
+        use lean_semantic_search_contract::DeclarationKind;
+
+        lean_dup_test_support::ensure_worker_provisioned();
+        let client = WorkerClient::new();
+        let mut batch = large_type_extract_batch();
+        batch.modules[0].origin = "external:fixture".to_owned();
+        let declarations = client.extract_batch(batch.clone()).unwrap();
+        let expected = [
+            ("LargeType.regular", "def", DeclarationKind::Definition),
+            ("LargeType.Alias", "abbrev", DeclarationKind::Definition),
+            ("LargeType.tokenDefault", "def", DeclarationKind::Instance),
+            ("LargeType.smallType", "theorem", DeclarationKind::Theorem),
+        ];
+        let mut ids = Vec::new();
+        for (name, display_kind, _) in expected {
+            let row = declarations.rows.iter().find(|row| row.qualified_name == name).unwrap();
+            assert_eq!(row.kind, display_kind);
+            ids.push(row.declaration_id.clone());
+        }
+        let features = client
+            .features_batch(FeaturesBatch {
+                workspace_root: batch.workspace_root,
+                modules: batch.modules,
+                declaration_ids: Some(ids.clone()),
+                include_private: batch.include_private,
+                include_generated: batch.include_generated,
+                max_heartbeats: None,
+            })
+            .unwrap();
+        assert_eq!(features.rows.len(), expected.len());
+        for ((name, _, kind), id) in expected.into_iter().zip(ids) {
+            let feature = features.rows.iter().find(|row| row.declaration_id == id).unwrap();
+            assert_eq!(feature.module, "LargeType.Basic");
+            assert_eq!(feature.name, name);
+            assert_eq!(feature.kind, kind);
+        }
     }
 
     #[test]

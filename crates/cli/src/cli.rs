@@ -458,12 +458,12 @@ pub struct EvalArgs {
 #[command(after_help = "\
 Examples:
   lean-dup install-worker               Build the worker for the current project's toolchain
-  lean-dup install-worker --toolchain v4.32.0
+  lean-dup install-worker --toolchain v4.37.0
                                         Build the worker for a specific toolchain
   lean-dup install-worker --force       Rebuild even if a current worker is installed
 ")]
 pub struct InstallWorkerArgs {
-    /// Toolchain to build for (e.g. `v4.32.0` or `leanprover/lean4:v4.32.0`).
+    /// Supported toolchain (`v4.37.0` or `leanprover/lean4:v4.37.0`).
     /// Defaults to the current directory's `lean-toolchain`, or lean-dup's dev pin.
     #[arg(long)]
     pub toolchain: Option<String>,
@@ -472,8 +472,7 @@ pub struct InstallWorkerArgs {
     #[arg(long)]
     pub force: bool,
 
-    /// Build the worker-child from this checkout instead of the published crate.
-    /// Defaults to lean-dup's own checkout when run from one, else crates.io.
+    /// Build the native worker from this checkout. Defaults to the packaged Lean source.
     #[arg(long = "source-dir")]
     pub source_dir: Option<PathBuf>,
 }

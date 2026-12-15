@@ -10,4 +10,11 @@ axiom oversizedType : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Na
 
 theorem smallType (p : Prop) : p → p := fun h => h
 
+-- The worker must preserve the display kind while indexing semantic kinds.
+def regular : Nat := 7
+abbrev Alias := Nat
+inductive Token where
+  | value
+instance tokenDefault : Inhabited Token := ⟨.value⟩
+
 end LargeType

@@ -16,11 +16,11 @@ namespace LeanDup.Protocol
 
 open Lean
 
-/-- The v1 worker schema accepted and emitted by this package. -/
-def schemaVersion : String := "lean-dup.worker.v1"
+/-- The v2 worker schema accepted and emitted by this package. -/
+def schemaVersion : String := "lean-dup.worker.v2"
 
 /-- The package-level worker version reported by the foundation worker. -/
-def workerVersion : String := "0.1.0"
+def workerVersion : String := "0.2.0"
 
 /-- Protocol commands exposed by the Lean semantic worker. -/
 inductive Command where
@@ -55,7 +55,7 @@ def parse? : String → Option Command
 
 end Command
 
-/-- Worker response envelope kinds defined by protocol v1. -/
+/-- Worker response envelope kinds defined by protocol v2. -/
 inductive ResponseKind where
   | versionResult
   | doctorResult
@@ -82,7 +82,7 @@ def asString : ResponseKind → String
 
 end ResponseKind
 
-/-- Structured worker error codes from the v1 protocol. -/
+/-- Structured worker error codes from the v2 protocol. -/
 inductive ErrorCode where
   | malformedJson
   | unsupportedSchema

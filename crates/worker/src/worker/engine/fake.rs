@@ -46,7 +46,7 @@ impl FakeEngine {
         Ok(WorkerCall {
             rows: vec![WorkerIdentity {
                 semantic: WorkerVersion {
-                    protocol_version: "lean-dup.worker.v1".to_owned(),
+                    protocol_version: "lean-dup.worker.v2".to_owned(),
                     worker_version: "0.0.0-fake".to_owned(),
                     lean_version: None,
                     extract_version: "fake".to_owned(),

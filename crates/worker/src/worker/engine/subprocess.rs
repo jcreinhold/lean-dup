@@ -42,6 +42,7 @@ const CANCEL_POLL: Duration = Duration::from_millis(100);
 /// JSONL subprocess. The index cache key folds this in, so the bump re-warms
 /// caches once across the transport swap.
 const TRANSPORT_PROTOCOL_VERSION: u16 = 2;
+const WORKER_PROTOCOL_VERSION: &str = "lean-dup.worker.v2";
 
 /// Session map entry: one shared, command-serialized child per workspace.
 type SharedSession = Arc<Mutex<Session>>;
@@ -78,6 +79,7 @@ enum Frame {
 /// captured stderr (surfaced in crash diagnostics).
 #[derive(Debug)]
 struct Session {
+    protocol_checked: bool,
     child: Child,
     stdin: ChildStdin,
     frames: Receiver<Frame>,
@@ -148,16 +150,11 @@ impl SubprocessEngine {
     ) -> Result<WorkerCall<WorkerIdentity>, WorkerError> {
         let request = payload::version_request(&workspace_root.to_string_lossy());
         let outcome = self.run_command(&workspace_root, "version", &request, timeout, &cancelled, &mut |_| {})?;
-        let Terminal::Result(payload) = outcome.terminal else {
+        let Terminal::Version(semantic) = outcome.terminal else {
             return Err(WorkerError::Protocol {
                 message: "version command did not produce a result frame".to_owned(),
             });
         };
-        let semantic = WorkerVersion::from(serde_json::from_value::<WorkerVersionPayload>(payload).map_err(
-            |error| WorkerError::Protocol {
-                message: format!("could not decode version payload: {error}"),
-            },
-        )?);
         let substrate = WorkerSubstrateFacts {
             protocol_version: TRANSPORT_PROTOCOL_VERSION,
             worker_version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -379,8 +376,8 @@ impl SubprocessEngine {
 enum Terminal {
     /// Streaming command finished (metadata summary; `skipped` already read).
     Metadata,
-    /// Request/response command finished: the result payload.
-    Result(Value),
+    /// Version reply checked against this parent's wire schema.
+    Version(WorkerVersion),
 }
 
 /// What a finished command produced beyond its rows.
@@ -390,9 +387,58 @@ struct CommandOutcome {
     diagnostics: Vec<WorkerDiagnostic>,
 }
 
-/// Drive one command on a locked session. See [`SubprocessEngine::run_command`]
-/// for the contract.
+fn checked_version(payload: Value) -> Result<WorkerVersion, WorkerError> {
+    let protocol = payload
+        .get("protocol_version")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    if protocol != WORKER_PROTOCOL_VERSION {
+        return Err(WorkerError::Protocol {
+            message: format!(
+                "worker reports {protocol}, expected {WORKER_PROTOCOL_VERSION}. Run \
+                 `lean-dup install-worker --force` in the audited workspace."
+            ),
+        });
+    }
+    serde_json::from_value::<WorkerVersionPayload>(payload)
+        .map(WorkerVersion::from)
+        .map_err(|error| WorkerError::Protocol {
+            message: format!("could not decode version payload: {error}"),
+        })
+}
+
+/// Check each new child, including a replacement spawned after a timeout.
+/// Share the caller's deadline between the handshake and the requested stream.
 fn drive_command(
+    session: &mut Session,
+    command: &str,
+    request: &Value,
+    timeout: Duration,
+    cancelled: &Arc<AtomicBool>,
+    on_frame: &mut dyn FnMut(&Frame),
+) -> Result<CommandOutcome, WorkerError> {
+    let start = Instant::now();
+    if command != "version" && !session.protocol_checked {
+        exchange(
+            session,
+            "version",
+            &serde_json::json!({}),
+            timeout,
+            cancelled,
+            &mut |_| {},
+        )?;
+    }
+    exchange(
+        session,
+        command,
+        request,
+        timeout.saturating_sub(start.elapsed()),
+        cancelled,
+        on_frame,
+    )
+}
+
+fn exchange(
     session: &mut Session,
     command: &str,
     request: &Value,
@@ -434,15 +480,22 @@ fn drive_command(
                     });
                 }
                 Frame::Progress { .. } => on_frame(&frame),
-                Frame::Result(payload) => {
+                Frame::Result(payload) if command == "version" => {
+                    let version = checked_version(payload)?;
+                    session.protocol_checked = true;
                     return Ok(CommandOutcome {
-                        terminal: Terminal::Result(payload),
+                        terminal: Terminal::Version(version),
                         skipped: 0,
                         diagnostics,
                     });
                 }
-                Frame::Metadata(summary) => {
+                Frame::Metadata(summary) if command != "version" => {
                     return finish_streaming(command, summary, diagnostics);
+                }
+                Frame::Metadata(_) | Frame::Result(_) => {
+                    return Err(WorkerError::Protocol {
+                        message: format!("unexpected terminal frame for `{command}`"),
+                    });
                 }
                 Frame::Row { .. } => on_frame(&frame),
             },
@@ -553,6 +606,7 @@ fn spawn_session(workspace_root: &std::path::Path) -> Result<Session, WorkerErro
         }
     });
     Ok(Session {
+        protocol_checked: false,
         child,
         stdin,
         frames: rx,
@@ -631,6 +685,16 @@ mod tests {
     use super::{Frame, spawn_session};
 
     #[test]
+    fn old_worker_is_rejected_before_decoding_rows() {
+        let error = super::checked_version(serde_json::json!({"protocol_version": "lean-dup.worker.v1"}))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("lean-dup.worker.v1"));
+        assert!(error.contains("lean-dup.worker.v2"));
+        assert!(error.contains("lean-dup install-worker --force"));
+    }
+
+    #[test]
     fn duplicate_keys_are_rejected_without_losing_the_native_session() {
         lean_dup_test_support::ensure_worker_provisioned();
         let root = lean_dup_test_support::repo_root().join("tests/fixtures/tiny");
@@ -661,7 +725,7 @@ mod tests {
         session.stdin.flush().unwrap();
         let frame = session.frames.recv_timeout(Duration::from_secs(10)).unwrap();
         match frame {
-            Frame::Result(value) => assert_eq!(value["protocol_version"], "lean-dup.worker.v1"),
+            Frame::Result(value) => assert_eq!(value["protocol_version"], "lean-dup.worker.v2"),
             other => panic!("expected recovered version result, got {other:?}"),
         }
         assert_eq!(session.child.id(), pid);

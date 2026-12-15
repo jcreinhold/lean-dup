@@ -96,7 +96,7 @@ unsafe def emitProfiledRows
       emit (Frames.metadata (Frames.successSummary command rows.size skipped))
 
 /-- Run one `version` command: a single `result` frame with the
-    `lean-dup.worker.v1` `version_result` payload. -/
+    `lean-dup.worker.v2` `version_result` payload. -/
 def runVersion : IO Unit :=
   emit (Frames.result LeanDup.Protocol.currentVersionResult.toJson.compress)
 
