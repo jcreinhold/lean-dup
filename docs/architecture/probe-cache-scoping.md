@@ -65,6 +65,9 @@ invalidates the affected probes only.
 
 ### Probe key
 
+The v4 cache key includes the Lean and probe algorithm versions reported by the live worker. A v3 key lacks
+these identities, so the first v4 audit recomputes the verdict even when both declarations are unchanged.
+
 ```
 probe_key = sha256(json({
     probe_version,                 // prover algorithm identity

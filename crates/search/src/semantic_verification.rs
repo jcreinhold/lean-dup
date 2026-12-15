@@ -20,7 +20,7 @@ use crate::semantic_reranking::{
 };
 use crate::{ProbePolicy, ProbeStatusBreakdown, Result};
 
-const PROBE_CACHE_VERSION: &str = "semantic-probe-cache.v3";
+const PROBE_CACHE_VERSION: &str = "semantic-probe-cache.v4";
 const PROBE_POLICY_VERSION: &str = "semantic-probe-policy.v2";
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const REDUCIBLE_DEFINITION_BUDGET_PERCENT: usize = 30;
@@ -319,10 +319,34 @@ pub fn verify_candidate_probes(
         });
     }
 
+    // Reuse the audit's warm worker session when one was threaded through:
+    // a fresh client would spawn a fresh child and re-import the environment.
+    let worker = input.worker.map_or_else(
+        || WorkerClient::with_timeout(PROBE_TIMEOUT),
+        |shared| shared.reconfigured(PROBE_TIMEOUT),
+    );
+    // Verdicts outlive their index. Read the actual prover identity before
+    // looking up a pair, even on a warm audit with no new probes to run.
+    let call = worker.version(input.workspace.root.clone())?;
+    let version = call.rows.first().ok_or_else(|| WorkerError::Protocol {
+        message: "worker returned no version for semantic probes".to_owned(),
+    })?;
+    let lean_version = version
+        .lean_version
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| WorkerError::Protocol {
+            message: "semantic probes require a Lean version".to_owned(),
+        })?;
     // Import-closure scoping: one resolver shared across every planned pair so
     // each module's transitive closure digest is computed at most once.
     let closure_resolver = ModuleClosureResolver::for_workspace(&input.workspace.root);
-    let plan = plan_probes(&input, Some(&closure_resolver), &mut diagnostics);
+    let context = ProbeKeyContext {
+        lean_version,
+        probe_version: &version.probe_version,
+        closure_resolver: Some(&closure_resolver),
+    };
+    let plan = plan_probes(&input, context, &mut diagnostics);
     reporter.event(
         "semantic.probe.plan",
         Some(plan.planned.len() as u64),
@@ -374,12 +398,6 @@ pub fn verify_candidate_probes(
 
     let total_missing = missing.len() as u64;
     let mut probed = 0_u64;
-    // Reuse the audit's warm worker session when one was threaded through:
-    // a fresh client would spawn a fresh child and re-import the environment.
-    let worker = input.worker.map_or_else(
-        || WorkerClient::with_timeout(PROBE_TIMEOUT),
-        |shared| shared.reconfigured(PROBE_TIMEOUT),
-    );
     for chunk in missing.chunks(input.settings.chunk_size) {
         run_probe_chunk(
             chunk,
@@ -577,9 +595,16 @@ impl DeclarationProbeSummary {
     }
 }
 
+#[derive(Clone, Copy)]
+struct ProbeKeyContext<'a> {
+    lean_version: &'a str,
+    probe_version: &'a str,
+    closure_resolver: Option<&'a ModuleClosureResolver>,
+}
+
 fn plan_probes(
     input: &SemanticVerificationInput<'_>,
-    closure_resolver: Option<&ModuleClosureResolver>,
+    context: ProbeKeyContext<'_>,
     diagnostics: &mut ProbeDiagnostics,
 ) -> ProbePlan {
     let groups = input
@@ -715,7 +740,7 @@ fn plan_probes(
                         &candidate.declaration,
                         input.settings.policy,
                         obligation,
-                        closure_resolver,
+                        context,
                     ),
                     pair,
                     obligation,
@@ -1490,16 +1515,18 @@ fn probe_cache_key(
     right: &HydratedDeclaration,
     policy: ProbePolicy,
     obligation: ProbeObligation,
-    closure_resolver: Option<&ModuleClosureResolver>,
+    context: ProbeKeyContext<'_>,
 ) -> String {
     let payload = serde_json::json!({
         "cache_version": PROBE_CACHE_VERSION,
+        "lean_version": context.lean_version,
+        "probe_version": context.probe_version,
         "policy_version": PROBE_POLICY_VERSION,
         "policy": probe_policy_label(policy),
         "obligation": obligation_label(obligation),
         "pair": pair,
-        "left": declaration_cache_facts(left, closure_resolver),
-        "right": declaration_cache_facts(right, closure_resolver),
+        "left": declaration_cache_facts(left, context.closure_resolver),
+        "right": declaration_cache_facts(right, context.closure_resolver),
     });
     let encoded = serde_json::to_vec(&payload).expect("probe cache key ingredients serialize");
     let digest = Sha256::digest(encoded);
@@ -1562,6 +1589,12 @@ mod tests {
     use lean_dup_index::{DeclarationHandle, HydratedDeclaration};
     use lean_dup_project::ResolvedWorkspace;
     use lean_dup_worker::Fingerprints;
+
+    const TEST_CONTEXT: super::ProbeKeyContext<'static> = super::ProbeKeyContext {
+        lean_version: "Lean 4.37.0",
+        probe_version: "probe.semantic.v1",
+        closure_resolver: None,
+    };
 
     #[test]
     fn mathlib_review_shape_drops_feature_only_candidates() {
@@ -1679,7 +1712,7 @@ mod tests {
             },
         };
 
-        assert_eq!(plan_probes(&input, None, &mut diagnostics).planned.len(), 1);
+        assert_eq!(plan_probes(&input, TEST_CONTEXT, &mut diagnostics).planned.len(), 1);
         assert_eq!(
             diagnostics
                 .status_by_match_class
@@ -1735,7 +1768,7 @@ mod tests {
             },
         };
 
-        assert_eq!(plan_probes(&input, None, &mut diagnostics).planned.len(), 2);
+        assert_eq!(plan_probes(&input, TEST_CONTEXT, &mut diagnostics).planned.len(), 2);
         assert_eq!(diagnostics.skipped_by_budget, 1);
         assert_eq!(
             diagnostics
@@ -1814,7 +1847,7 @@ mod tests {
             },
         };
 
-        let plan = plan_probes(&input, None, &mut diagnostics);
+        let plan = plan_probes(&input, TEST_CONTEXT, &mut diagnostics);
 
         assert_eq!(plan.planned.len(), 6);
         assert_eq!(diagnostics.planned_exact_theorem, 3);
@@ -1872,7 +1905,7 @@ mod tests {
             },
         };
 
-        let plan = plan_probes(&input, None, &mut diagnostics);
+        let plan = plan_probes(&input, TEST_CONTEXT, &mut diagnostics);
 
         assert_eq!(plan.planned.len(), 1);
         assert!(plan.planned[0].include_private);
@@ -1920,7 +1953,7 @@ mod tests {
             },
         };
 
-        let plan = plan_probes(&input, None, &mut diagnostics);
+        let plan = plan_probes(&input, TEST_CONTEXT, &mut diagnostics);
 
         assert!(plan.planned.is_empty());
         assert_eq!(plan.preflight_evidence.len(), 1);
@@ -2067,25 +2100,31 @@ mod tests {
             left_declaration_id: left.declaration_id.clone(),
             right_declaration_id: right.declaration_id.clone(),
         };
-        let base = probe_cache_key(
-            &pair,
-            &left,
-            &right,
-            ProbePolicy::Broad,
-            ProbeObligation::ExactTheorem,
-            None,
-        );
-        // Identical inputs re-key identically.
-        assert_eq!(
-            base,
+        let key = |context| {
             probe_cache_key(
                 &pair,
                 &left,
                 &right,
                 ProbePolicy::Broad,
                 ProbeObligation::ExactTheorem,
-                None
+                context,
             )
+        };
+        let base = key(TEST_CONTEXT);
+        assert_eq!(base, key(TEST_CONTEXT));
+        assert_ne!(
+            base,
+            key(super::ProbeKeyContext {
+                lean_version: "Lean 4.36.0",
+                ..TEST_CONTEXT
+            })
+        );
+        assert_ne!(
+            base,
+            key(super::ProbeKeyContext {
+                probe_version: "probe.semantic.v2",
+                ..TEST_CONTEXT
+            })
         );
         // Obligation kinds scope the key.
         assert_ne!(
@@ -2096,7 +2135,7 @@ mod tests {
                 &right,
                 ProbePolicy::Broad,
                 ProbeObligation::ReducibleDefinition,
-                None
+                TEST_CONTEXT
             )
         );
         // Statement content scopes the key.
@@ -2110,7 +2149,7 @@ mod tests {
                 &edited,
                 ProbePolicy::Broad,
                 ProbeObligation::ExactTheorem,
-                None
+                TEST_CONTEXT
             )
         );
         // Definition body summaries scope the key.
@@ -2124,7 +2163,7 @@ mod tests {
                 &edited,
                 ProbePolicy::Broad,
                 ProbeObligation::ExactTheorem,
-                None
+                TEST_CONTEXT
             )
         );
     }
@@ -2176,7 +2215,10 @@ mod tests {
                 &right,
                 ProbePolicy::Broad,
                 ProbeObligation::ExactTheorem,
-                Some(&resolver),
+                super::ProbeKeyContext {
+                    closure_resolver: Some(&resolver),
+                    ..TEST_CONTEXT
+                },
             )
         };
         let before = key(root);

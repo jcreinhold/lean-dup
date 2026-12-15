@@ -1364,24 +1364,26 @@ fn source_backed_external_index_gets_proof_grade_probe_evidence() {
         .assert()
         .success();
 
-    let assert = Command::cargo_bin("lean-dup")
-        .unwrap()
-        .env("LEAN_DUP_CACHE_DIR", cache.path())
-        .args(["audit", "--workspace"])
-        .arg(&source_backed)
-        .args([
-            "--module",
-            "Tiny",
-            "--compare-index",
-            "linked",
-            "--format",
-            "json",
-            "--low-priority",
-        ])
-        .assert()
-        .success();
-    let stdout = String::from_utf8(assert.get_output().stdout.clone()).unwrap();
-    let payload: Value = serde_json::from_str(&stdout).unwrap();
+    let audit = || -> Value {
+        let result = Command::cargo_bin("lean-dup")
+            .unwrap()
+            .env("LEAN_DUP_CACHE_DIR", cache.path())
+            .args(["audit", "--workspace"])
+            .arg(&source_backed)
+            .args([
+                "--module",
+                "Tiny",
+                "--compare-index",
+                "linked",
+                "--format",
+                "json",
+                "--low-priority",
+            ])
+            .assert()
+            .success();
+        serde_json::from_slice(&result.get_output().stdout).unwrap()
+    };
+    let payload = audit();
 
     assert_eq!(payload["comparison_provenance"][0]["evidence_mode"], "proof-grade");
     assert!(payload["semantic_verification"]["planned_pairs"].as_u64().unwrap() > 0);
@@ -1402,6 +1404,16 @@ fn source_backed_external_index_gets_proof_grade_probe_evidence() {
             .iter()
             .any(|signal| signal == "probe:verified:exact-theorem")
     );
+
+    let warm = audit();
+    assert_eq!(warm["semantic_verification"]["worker_pairs"], 0);
+    assert_eq!(
+        warm["semantic_verification"]["cached_hits"],
+        payload["semantic_verification"]["planned_pairs"]
+    );
+    assert_eq!(warm["visible_groups"], payload["visible_groups"]);
+    assert_eq!(warm["queue_counts"], payload["queue_counts"]);
+    assert_eq!(warm["comparison_provenance"], payload["comparison_provenance"]);
 }
 
 #[test]
