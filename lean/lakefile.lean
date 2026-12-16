@@ -8,7 +8,7 @@ package lean_dup_worker where
 -- The packaged installer replaces this Git require with a local path to the
 -- Lean payload from the Rust semantic runtime crate.
 require «lean-semantic-search» from git
-  "https://github.com/jcreinhold/lean-semantic-search.git" @ "ede57e99ef9a7a3992cec605ea8fe99f3299506b" / "lean"
+  "https://github.com/jcreinhold/lean-semantic-search.git" @ "v0.13.0" / "lean"
 
 @[default_target]
 lean_lib LeanDup where

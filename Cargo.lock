@@ -2122,16 +2122,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fs4"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e72ed92b67c146290f88e9c89d60ca163ea417a446f61ffd7b72df3e7f1dfd5"
-dependencies = [
- "rustix",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "fsst"
 version = "6.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3959,7 +3949,7 @@ checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 
 [[package]]
 name = "lean-dup"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -3984,7 +3974,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-capability-source"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "lean-semantic-search-runtime",
  "serde_json",
@@ -3994,7 +3984,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-diagnostics"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "indicatif",
  "serde",
@@ -4006,7 +3996,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-embedding"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "fastembed",
  "hf-hub",
@@ -4021,7 +4011,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-eval"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "lean-dup-diagnostics",
  "lean-dup-index",
@@ -4038,7 +4028,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-index"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "lean-dup-diagnostics",
  "lean-dup-project",
@@ -4058,7 +4048,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-project"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "lean-dup-diagnostics",
  "serde",
@@ -4071,7 +4061,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-report"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "lean-dup-diagnostics",
  "lean-dup-eval",
@@ -4086,7 +4076,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-search"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "lean-dup-diagnostics",
  "lean-dup-index",
@@ -4105,7 +4095,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-test-support"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "lean-dup-capability-source",
  "lean-dup-worker",
@@ -4113,7 +4103,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-vector-index"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -4131,7 +4121,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-vector-search"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "clap",
  "lean-dup-diagnostics",
@@ -4154,10 +4144,11 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-worker"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "dirs",
  "lean-dup-test-support",
+ "lean-semantic-search-contract",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -4168,46 +4159,26 @@ dependencies = [
 
 [[package]]
 name = "lean-rs-abi"
-version = "0.10.1"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "da4b9fafd8a04d87a3dc4d332fabc59fa2429b673364a78ca0c25178b8e1af03"
-
-[[package]]
-name = "lean-rs-worker-protocol"
-version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f863da242fd64c7688d95c587b134f81e7c84ab00bde5162a13a0bab12bccce0"
-dependencies = [
- "lean-toolchain",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "lean-semantic-search-capability"
-version = "0.7.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3be38bbfc9910c12a338997692d25cf12cca5cd1e8c4de782fb09bdd68da40d4"
-dependencies = [
- "lean-semantic-search-contract",
- "serde_json",
-]
+checksum = "7b30caaebd5ca5e68ee46adc263e8ba4d576a7ed58ac0e3359b8346df095666a"
 
 [[package]]
 name = "lean-semantic-search-contract"
-version = "0.7.8"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "685dec138e123d21eac730961e11fbb5b99c9f9e260b2e206804b89ee062f5b9"
+checksum = "bccc699d15c7633bc4be40dd8aa040eb1c575e8eb6a4d5d2b3ddc4e0413e95b0"
 dependencies = [
  "serde",
  "serde_json",
+ "thiserror",
 ]
 
 [[package]]
 name = "lean-semantic-search-retrieval"
-version = "0.7.8"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86a27728b92dccfe6238fd8958114b4408d1e70e8e14468590d6b2d162cedf1f"
+checksum = "bbdde40fd600de8aa33ff25f692c26f2a60af8bc7baf1765b56f5c97de859b5a"
 dependencies = [
  "lean-semantic-search-contract",
  "serde",
@@ -4216,36 +4187,29 @@ dependencies = [
 
 [[package]]
 name = "lean-semantic-search-runtime"
-version = "0.7.8"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "823221bfa0cef7c512d778521338b66cd445d6e559937f6e22f60e1b54bd7cd4"
+checksum = "da9153a9b9e9880c5658297c02c718e4622dd3e3b9232084c39b4ce5c85d7bb4"
 dependencies = [
- "lean-rs-worker-protocol",
- "lean-semantic-search-capability",
  "lean-toolchain",
  "serde",
  "serde_json",
- "sha2 0.11.0",
  "thiserror",
  "walkdir",
 ]
 
 [[package]]
 name = "lean-toolchain"
-version = "0.10.1"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "563ca7c77b33b4da4d35e77bd50703a43a2aa8fc52816899a69d143395b20223"
+checksum = "4f17c9c76f0342e05a1e7297a04507dcb0a3d3b9a3b1c6905c073f86d95df965"
 dependencies = [
- "dirs",
- "fs4",
  "lean-rs-abi",
  "libc",
- "nix",
  "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.0",
- "toml",
 ]
 
 [[package]]
@@ -4688,17 +4652,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nix"
-version = "0.26.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "598beaf3cc6fdd9a5dfb1630c2800c7acd31df7aaf0f565796fba2b53ca1af1b"
-dependencies = [
- "bitflags 1.3.2",
- "cfg-if",
- "libc",
-]
-
-[[package]]
 name = "nom"
 version = "7.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5071,9 +5024,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkg-config"
@@ -5876,9 +5829,9 @@ checksum = "1bc711410fbe7399f390ca1c3b60ad0f53f80e95c5eb935e52268a0e2cd49acc"
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -5886,18 +5839,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",

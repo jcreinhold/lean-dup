@@ -10,9 +10,9 @@ All notable changes to lean-dup are documented here. The format is based on
 
 ### Changed
 
-- lean-dup 0.5.0 supports Lean 4.37.0 only. Both Lake projects pin semantic-search 0.13.0 at
-  `ede57e99ef9a7a3992cec605ea8fe99f3299506b`. The Rust workspace uses the matching semantic-search crates
-  and the lean-rs 0.16.0 toolchain libraries. The Rust minimum remains 1.94.
+- lean-dup 0.5.0 supports Lean 4.37.0 only. Both Lake projects pin the semantic-search tag `v0.13.0`.
+  The Rust workspace uses the matching semantic-search crates and the lean-rs 0.16.0 toolchain libraries.
+  The Rust minimum remains 1.94.
 - Worker protocol `lean-dup.worker.v2` adds the defining module, full name and semantic kind to every feature row.
   Lean recognizes instances while display rows keep their original kinds such as `def` and `abbrev`.
   Replace older workers with `lean-dup install-worker --force`. Audit reports remain on `lean-dup.report.v3`.
