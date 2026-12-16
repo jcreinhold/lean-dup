@@ -133,7 +133,6 @@ skip = [
   "itertools",
   "ndarray",
   "nom",
-  "object_store",
   "phf",
   "phf_shared",
   "sha2",

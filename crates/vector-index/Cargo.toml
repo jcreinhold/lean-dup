@@ -6,17 +6,16 @@ publish = false
 version = { workspace = true }
 
 [package.metadata.cargo-shear]
-# LanceDB does not forward Lance's vendored-protoc feature. These direct
-# dependencies are feature anchors so this crate builds without a system
-# `protoc`; keep them even though Rust code imports only `lancedb`.
+# LanceDB does not forward Lance's vendored-protoc feature. Match its exact
+# Lance versions so Cargo enables the feature on the crates LanceDB builds.
 ignored = ["lance", "lance-datafusion"]
 
 [dependencies]
 arrow-array = { workspace = true }
 arrow-schema = { workspace = true }
 futures = { workspace = true }
-lance = { version = "6.1.0", default-features = false, features = ["protoc"] }
-lance-datafusion = { version = "6.1.0", default-features = false, features = ["protoc"] }
+lance = { version = "=7.0.0", default-features = false, features = ["protoc"] }
+lance-datafusion = { version = "=7.0.0", default-features = false, features = ["protoc"] }
 lancedb = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
