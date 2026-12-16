@@ -67,17 +67,20 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 walkdir = "2"
 
+# capability-source and vector-index use this full policy. The other crates
+# set their safety lints locally because Cargo inherits Rust and Clippy settings
+# together. Switch a crate to workspace inheritance when it passes both sets.
 [workspace.lints.rust]
-future-incompatible = "warn"
-let-underscore = "warn"
-nonstandard-style = "warn"
+future_incompatible = { level = "warn", priority = -1 }
+let_underscore = { level = "warn", priority = -1 }
+nonstandard_style = { level = "warn", priority = -1 }
 redundant_lifetimes = "warn"
-rust-2018-idioms = "warn"
-rust-2024-compatibility = "deny"
+rust_2018_idioms = { level = "warn", priority = -1 }
+rust_2024_compatibility = { level = "deny", priority = -1 }
 single_use_lifetimes = "warn"
 trivial_casts = "warn"
 unreachable_pub = "warn"
-unsafe-code = "deny"
+unsafe_code = "deny"
 unused = { level = "warn", priority = -1 }
 
 # Comprehensive Clippy configuration for correctness, performance, and style

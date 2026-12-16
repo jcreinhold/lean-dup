@@ -3,6 +3,7 @@ edition = { workspace = true }
 license = { workspace = true }
 name = "lean-dup-embedding"
 publish = false
+rust-version = { workspace = true }
 version = { workspace = true }
 
 [dependencies]
@@ -20,3 +21,12 @@ tempfile = { workspace = true }
 
 [lib]
 doctest = false
+
+[lints.rust]
+rust_2024_compatibility = { level = "deny", priority = -1 }
+unsafe_code = "deny"
+
+[lints.clippy]
+mem_forget = "deny"
+todo = "warn"
+unimplemented = "warn"

@@ -2,11 +2,19 @@
 categories = ["development-tools"]
 description = "Packaged lean-dup-worker Lean source and the per-toolchain build that produces the native worker executable for lean-dup."
 edition = { workspace = true }
-include = ["Cargo.toml", "lean/lakefile.lean", "lean/Main.lean", "lean/LeanDup.lean", "lean/LeanDup/**/*.lean", "src/**/*.rs"]
+include = [
+  "Cargo.toml",
+  "lean/LeanDup.lean",
+  "lean/LeanDup/**/*.lean",
+  "lean/Main.lean",
+  "lean/lakefile.lean",
+  "src/**/*.rs",
+]
 keywords = ["audit", "duplication", "lean", "lean4"]
 license = { workspace = true }
 name = "lean-dup-capability-source"
 repository = { workspace = true }
+rust-version = { workspace = true }
 version = { workspace = true }
 
 [dependencies]

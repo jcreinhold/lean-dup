@@ -7,6 +7,7 @@ license = { workspace = true }
 name = "lean-dup"
 readme = "README.md"
 repository = { workspace = true }
+rust-version = { workspace = true }
 version = { workspace = true }
 
 [lib]
@@ -40,3 +41,12 @@ lean-dup-test-support = { workspace = true }
 predicates = { workspace = true }
 rusqlite = { workspace = true }
 toml = { workspace = true }
+
+[lints.rust]
+rust_2024_compatibility = { level = "deny", priority = -1 }
+# Keep the default for unsafe_code while perf.rs changes the process environment.
+
+[lints.clippy]
+mem_forget = "deny"
+todo = "warn"
+unimplemented = "warn"

@@ -6,6 +6,7 @@ keywords = ["audit", "duplication", "lean", "lean4"]
 license = { workspace = true }
 name = "lean-dup-search"
 repository = "https://github.com/jcreinhold/lean-dup"
+rust-version = { workspace = true }
 version = { workspace = true }
 
 [dependencies]
@@ -13,8 +14,6 @@ lean-dup-diagnostics = { workspace = true }
 lean-dup-index = { workspace = true }
 lean-dup-project = { workspace = true }
 lean-dup-worker = { workspace = true }
-lean-semantic-search-contract = { workspace = true }
-lean-semantic-search-retrieval = { workspace = true }
 rustc-hash = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -27,3 +26,12 @@ tempfile = { workspace = true }
 
 [lib]
 doctest = false
+
+[lints.rust]
+rust_2024_compatibility = { level = "deny", priority = -1 }
+unsafe_code = "deny"
+
+[lints.clippy]
+mem_forget = "deny"
+todo = "warn"
+unimplemented = "warn"

@@ -3522,7 +3522,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
- "tracing",
  "tracing-subscriber",
 ]
 
@@ -3614,8 +3613,6 @@ dependencies = [
  "lean-dup-index",
  "lean-dup-project",
  "lean-dup-worker",
- "lean-semantic-search-contract",
- "lean-semantic-search-retrieval",
  "rustc-hash",
  "serde",
  "serde_json",
@@ -3629,7 +3626,6 @@ dependencies = [
 name = "lean-dup-test-support"
 version = "0.5.0"
 dependencies = [
- "lean-dup-capability-source",
  "lean-dup-worker",
 ]
 

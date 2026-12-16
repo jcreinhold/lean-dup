@@ -6,6 +6,7 @@ keywords = ["audit", "duplication", "lean", "lean4"]
 license = { workspace = true }
 name = "lean-dup-index"
 repository = "https://github.com/jcreinhold/lean-dup"
+rust-version = { workspace = true }
 version = { workspace = true }
 
 [dependencies]
@@ -26,3 +27,12 @@ walkdir = { workspace = true }
 
 [lib]
 doctest = false
+
+[lints.rust]
+rust_2024_compatibility = { level = "deny", priority = -1 }
+unsafe_code = "deny"
+
+[lints.clippy]
+mem_forget = "deny"
+todo = "warn"
+unimplemented = "warn"

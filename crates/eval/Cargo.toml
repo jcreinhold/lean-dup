@@ -6,6 +6,7 @@ keywords = ["audit", "duplication", "lean", "lean4"]
 license = { workspace = true }
 name = "lean-dup-eval"
 repository = "https://github.com/jcreinhold/lean-dup"
+rust-version = { workspace = true }
 version = { workspace = true }
 
 [dependencies]
@@ -25,3 +26,12 @@ tempfile = { workspace = true }
 
 [lib]
 doctest = false
+
+[lints.rust]
+rust_2024_compatibility = { level = "deny", priority = -1 }
+# Keep the default for unsafe_code while tests in eval/suites.rs change the process environment.
+
+[lints.clippy]
+mem_forget = "deny"
+todo = "warn"
+unimplemented = "warn"

@@ -3,6 +3,7 @@ edition = { workspace = true }
 license = { workspace = true }
 name = "lean-dup-vector-index"
 publish = false
+rust-version = { workspace = true }
 version = { workspace = true }
 
 [package.metadata.cargo-shear]
