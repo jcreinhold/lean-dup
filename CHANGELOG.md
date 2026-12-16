@@ -6,6 +6,8 @@ All notable changes to lean-dup are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-15
+
 ### Changed
 
 - lean-dup 0.5.0 supports Lean 4.37.0 only. Both Lake projects pin semantic-search 0.13.0 at
@@ -14,8 +16,8 @@ All notable changes to lean-dup are documented here. The format is based on
 - Worker protocol `lean-dup.worker.v2` adds the defining module, full name and semantic kind to every feature row.
   Lean recognizes instances while display rows keep their original kinds such as `def` and `abbrev`.
   Replace older workers with `lean-dup install-worker --force`. Audit reports remain on `lean-dup.report.v3`.
-- Index v4 uses corpus v2. Local audits rebuild incompatible caches. Rebuild older named or standalone indexes
-  before comparing against them. Mismatched corpus tokens and unreadable postings now surface errors.
+- Index schema `lean-dup.index.v4` uses corpus v2. Local audits rebuild incompatible caches. Rebuild older named or
+  standalone indexes before comparing against them. Mismatched corpus tokens and unreadable postings now surface errors.
 - Shared probe verdicts are keyed by the worker's Lean and probe versions. The first audit recomputes old verdicts.
 - Only a missing `lean-toolchain` file selects the fallback. Invalid and unreadable pins report an error.
 
