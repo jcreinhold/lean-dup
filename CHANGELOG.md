@@ -6,6 +6,15 @@ All notable changes to lean-dup are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-21
+
+### Changed
+
+- Breaking: Rust callers that use `FeatureRow.kind` or the store's `Corpus` implementation must use the
+  semantic-search 0.14 types and traits.
+- The development and packaged workers use semantic-search 0.14.0 on Lean 4.37.0. The runtime brings in
+  `lean-toolchain` and `lean-rs-abi` 0.17.0. Worker protocol, index and report formats are unchanged.
+
 ## [0.5.0] - 2026-12-15
 
 ### Changed

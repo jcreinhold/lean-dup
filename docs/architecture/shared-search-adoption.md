@@ -84,8 +84,8 @@ keys and feature rows.
 
 ## Toolchain and dependency alignment
 
-Both Lake files select the same semantic-search 0.13.0 commit for Lean 4.37.0. Cargo resolves the contract,
-retrieval and runtime crates from the same release line. The runtime uses `lean-toolchain` and `lean-rs-abi` 0.16.
+Both Lake files select the same semantic-search 0.14.0 commit for Lean 4.37.0. Cargo resolves the contract,
+retrieval and runtime crates from the same release line. The runtime uses `lean-toolchain` and `lean-rs-abi` 0.17.0.
 The parent CLI stays free of `libleanshared`.
 
 ## Packaged Lean source boundary
