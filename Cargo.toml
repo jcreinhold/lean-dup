@@ -22,7 +22,7 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/jcreinhold/lean-dup"
 rust-version = "1.94"
-version = "0.6.0"
+version = "0.7.0"
 
 [workspace.dependencies]
 arrow-array = "58"
@@ -38,21 +38,21 @@ futures = "0.3"
 hf-hub = { version = "0.5", default-features = false, features = ["rustls-tls", "ureq"] }
 indicatif = "0.18"
 lancedb = "0.30"
-lean-dup-capability-source = { path = "crates/capability-source", version = "0.6.0" }
-lean-dup-diagnostics = { path = "crates/diagnostics", version = "0.6.0" }
-lean-dup-embedding = { path = "crates/embedding", version = "0.6.0" }
-lean-dup-eval = { path = "crates/eval", version = "0.6.0" }
-lean-dup-index = { path = "crates/index", version = "0.6.0" }
-lean-dup-project = { path = "crates/project", version = "0.6.0" }
-lean-dup-report = { path = "crates/report", version = "0.6.0" }
-lean-dup-search = { path = "crates/search", version = "0.6.0" }
+lean-dup-capability-source = { path = "crates/capability-source", version = "0.7.0" }
+lean-dup-diagnostics = { path = "crates/diagnostics", version = "0.7.0" }
+lean-dup-embedding = { path = "crates/embedding", version = "0.7.0" }
+lean-dup-eval = { path = "crates/eval", version = "0.7.0" }
+lean-dup-index = { path = "crates/index", version = "0.7.0" }
+lean-dup-project = { path = "crates/project", version = "0.7.0" }
+lean-dup-report = { path = "crates/report", version = "0.7.0" }
+lean-dup-search = { path = "crates/search", version = "0.7.0" }
 lean-dup-test-support = { path = "crates/test-support" }
-lean-dup-vector-index = { path = "crates/vector-index", version = "0.6.0" }
-lean-dup-worker = { path = "crates/worker", version = "0.6.0" }
+lean-dup-vector-index = { path = "crates/vector-index", version = "0.7.0" }
+lean-dup-worker = { path = "crates/worker", version = "0.7.0" }
 # Keep the Lean 4.37 runtime payload aligned with both Lake declarations.
-lean-semantic-search-contract = { version = "0.14.0" }
-lean-semantic-search-retrieval = { version = "0.14.0" }
-lean-semantic-search-runtime = { version = "0.14.0" }
+lean-semantic-search-contract = { version = "0.15.0" }
+lean-semantic-search-retrieval = { version = "0.15.0" }
+lean-semantic-search-runtime = { version = "0.15.0" }
 predicates = "3"
 rusqlite = { version = "0.41.1", features = ["bundled"] }
 rustc-hash = "2"
