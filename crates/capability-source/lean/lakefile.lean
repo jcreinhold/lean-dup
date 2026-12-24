@@ -4,11 +4,11 @@ open Lake DSL
 package lean_dup_worker where
   version := v!"0.2.0"
 
--- The development worker uses the semantic-search 0.15.0 source for Lean 4.37.0.
+-- The development worker uses the semantic-search 0.16.0 source for Lean 4.37.0.
 -- The packaged installer replaces this Git require with a local path to the
 -- Lean payload from the Rust semantic runtime crate.
 require «lean-semantic-search» from git
-  "https://github.com/jcreinhold/lean-semantic-search.git" @ "v0.15.0" / "lean"
+  "https://github.com/jcreinhold/lean-semantic-search.git" @ "v0.16.0" / "lean"
 
 @[default_target]
 lean_lib LeanDup where

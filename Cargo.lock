@@ -3481,7 +3481,7 @@ checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 
 [[package]]
 name = "lean-dup"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -3506,7 +3506,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-capability-source"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "lean-semantic-search-runtime",
  "serde_json",
@@ -3516,7 +3516,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-diagnostics"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "indicatif",
  "serde",
@@ -3527,7 +3527,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-embedding"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "fastembed",
  "hf-hub",
@@ -3542,7 +3542,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-eval"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "lean-dup-diagnostics",
  "lean-dup-index",
@@ -3559,7 +3559,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-index"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "lean-dup-diagnostics",
  "lean-dup-project",
@@ -3579,7 +3579,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-project"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "lean-dup-diagnostics",
  "serde",
@@ -3592,7 +3592,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-report"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "lean-dup-diagnostics",
  "lean-dup-eval",
@@ -3607,7 +3607,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-search"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "lean-dup-diagnostics",
  "lean-dup-index",
@@ -3624,14 +3624,14 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-test-support"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "lean-dup-worker",
 ]
 
 [[package]]
 name = "lean-dup-vector-index"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -3649,7 +3649,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-vector-search"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "clap",
  "lean-dup-diagnostics",
@@ -3672,7 +3672,7 @@ dependencies = [
 
 [[package]]
 name = "lean-dup-worker"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "dirs",
  "lean-dup-test-support",
@@ -3687,18 +3687,18 @@ dependencies = [
 
 [[package]]
 name = "lean-rs-abi"
-version = "0.18.0"
+version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b496a00cf7d4bebf51ebc506ca3f133a05283eb8466811abeb6bf9d1dc025713"
+checksum = "195a491e436b28fa58c53da862e8fd454b01ce920fd4bf0947f53f8ed4041ffa"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "lean-semantic-search-contract"
-version = "0.15.0"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86531d00f8e26f255178998886a25237cb43bec6a6db5375082a0bd8cb5733c4"
+checksum = "2a4828322600f70f3133f674450e339ef3b0cffbe3dce18c2eefba5336de31b9"
 dependencies = [
  "serde",
  "serde_json",
@@ -3707,9 +3707,9 @@ dependencies = [
 
 [[package]]
 name = "lean-semantic-search-retrieval"
-version = "0.15.0"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a012cb79ab09e465c58cdb4fb859c41016c73c4f1cca6bb794c02a0290bf03f0"
+checksum = "41b3a95db033b21ce96ac9f8892130a8ba687baac67c6e5be0cf7de51906f045"
 dependencies = [
  "lean-semantic-search-contract",
  "serde",
@@ -3718,9 +3718,9 @@ dependencies = [
 
 [[package]]
 name = "lean-semantic-search-runtime"
-version = "0.15.0"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a17f53a71b2634cd2b705c6a1e894ae79f3c6270ebf9b1de1317d34c920d44"
+checksum = "d6c0773fcf4ee9673d2daee0800dddec4884cd395839965482bda9ef6bc9e54d"
 dependencies = [
  "lean-toolchain",
  "serde",
@@ -3731,9 +3731,9 @@ dependencies = [
 
 [[package]]
 name = "lean-toolchain"
-version = "0.18.0"
+version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "284a33336ec11d08f1ebf1fbf35db187843b7735374175ed6ddb62bf60569dd6"
+checksum = "b794ba94aacb291c6e01cabeb0fa395dcc589daa2b7756a8f00fed04e0debb9f"
 dependencies = [
  "lean-rs-abi",
  "libc",
